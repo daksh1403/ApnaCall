@@ -12,7 +12,8 @@ import java.io.IOException;
 public final class Speaker {
 
     private final Context context;
-    private MediaPlayer player;
+    private volatile MediaPlayer player;
+    private Object playing;  // lock of the clip now playing, so stop() can wake playAndWait
 
     public Speaker(Context context) {
         this.context = context.getApplicationContext();
@@ -27,6 +28,7 @@ public final class Speaker {
         Object done = new Object();
         synchronized (done) {
             release();
+            synchronized (this) { playing = done; }
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -37,11 +39,37 @@ public final class Speaker {
             player.start();
             done.wait(60_000);
         }
+        synchronized (this) {
+            if (playing == done) playing = null;
+        }
         release();
         f.delete();
     }
 
-    public void release() {
+    /**
+     * Stops whatever is being said, at once. Called when the elder taps Talk, so the microphone
+     * never records the app's own voice.
+     */
+    public void stop() {
+        MediaPlayer p;
+        Object done;
+        synchronized (this) {  // take both, then let go before waking the player thread
+            p = player;
+            done = playing;
+        }
+        if (p != null) {
+            try {
+                p.stop();
+            } catch (IllegalStateException ignored) {
+                // not started yet or already finished
+            }
+        }
+        if (done != null) {
+            synchronized (done) { done.notifyAll(); }
+        }
+    }
+
+    public synchronized void release() {
         if (player != null) {
             player.release();
             player = null;

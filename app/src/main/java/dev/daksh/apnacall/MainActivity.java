@@ -99,6 +99,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         }
         String lang = Settings.language(this);
         if (!recorder.isRecording()) {
+            speaker.stop();  // never record ApnaCall's own voice
             recorder.start();
             talkButton.setText(Phrases.stop(lang));
             status(Phrases.listening(lang));
