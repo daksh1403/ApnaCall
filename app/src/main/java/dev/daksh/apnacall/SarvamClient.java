@@ -17,8 +17,8 @@ import java.util.UUID;
 
 /**
  * Plain HTTP client for the Sarvam APIs ApnaCall uses:
- * Bulbul (text to speech), Saaras (speech to text), Sarvam 105B (chat + tool calls)
- * and Mayura (translation). No SDK, so the app has no third-party dependencies.
+ * Bulbul (text to speech), Saaras (speech to text), Sarvam 105B (chat + tool calls),
+ * Sarvam Translate and Mayura (translation). No SDK, so the app has no third-party dependencies.
  */
 public final class SarvamClient {
 
@@ -27,7 +27,8 @@ public final class SarvamClient {
     static final String TTS_SPEAKER = "priya";
     static final String STT_MODEL = "saaras:v4";
     static final String CHAT_MODEL = "sarvam-105b";
-    static final String TRANSLATE_MODEL = "mayura:v1";
+    static final String TRANSLATE_MODEL = "sarvam-translate:v1";
+    static final String DETECT_MODEL = "mayura:v1";
 
     private final String apiKey;
 
@@ -83,15 +84,22 @@ public final class SarvamClient {
         }
     }
 
-    /** Mayura: translates text. Use "auto" as the source to detect it. */
-    public String translate(String text, String source, String target) throws IOException {
+    /**
+     * Translates a family message into the elder's language. Text in Latin letters (English or
+     * Hindi typed in English letters) goes to Sarvam Translate as en-IN, which keeps the meaning and
+     * gives plain Hindi. Other scripts go to Mayura, which detects the source language itself.
+     */
+    public String translate(String text, String target) throws IOException {
+        boolean latin = Script.matches(text, "en-IN");
         try {
             JSONObject body = new JSONObject()
                     .put("input", text)
-                    .put("source_language_code", source)
-                    .put("target_language_code", target)
-                    .put("model", TRANSLATE_MODEL)
-                    .put("mode", "modern-colloquial");
+                    .put("target_language_code", target);
+            if (latin) {
+                body.put("source_language_code", "en-IN").put("model", TRANSLATE_MODEL);
+            } else {
+                body.put("source_language_code", "auto").put("model", DETECT_MODEL).put("mode", "formal");
+            }
             return postJson("/translate", body).getString("translated_text");
         } catch (JSONException e) {
             throw new IOException("Bad translate response", e);

@@ -72,8 +72,8 @@ public class MainActivity extends Activity implements MessageStore.Listener {
             String text = m.text;
             long t0 = System.currentTimeMillis();
             if (!Script.matches(text, lang)) {
-                text = sarvam.translate(text, "auto", lang);
-                log("Mayura translate: " + (System.currentTimeMillis() - t0) + " ms");
+                text = sarvam.translate(text, lang);
+                log("Translate: " + (System.currentTimeMillis() - t0) + " ms");
             }
             String intro = Phrases.messageFrom(lang, m.sender);
             long t1 = System.currentTimeMillis();

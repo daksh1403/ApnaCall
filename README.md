@@ -12,7 +12,7 @@ Many parents and grandparents get messages from their children every day but fin
 Family message on WhatsApp
         │  (Android notification, family allowlist only)
         ▼
-Mayura ── translate to the elder's language, if needed
+Sarvam Translate / Mayura ── translate to the elder's language, if needed
         ▼
 Bulbul ── read it aloud: "माँ का संदेश आया है…"
         ▼
@@ -34,7 +34,8 @@ Elder taps ✅ yes → sent through WhatsApp's own Reply action
 | **Saaras** (`saaras:v4`) | Understanding what the elder says, in any Indian language | [`SarvamClient.transcribe`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 | **Bulbul** (`bulbul:v3`) | Reading messages and confirmations aloud, a little slower than normal | [`SarvamClient.speak`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 | **Sarvam 105B** (`sarvam-105b`) | Turning speech into one safe action, using tool calling | [`Assistant`](app/src/main/java/dev/daksh/apnacall/Assistant.java) |
-| **Mayura** (`mayura:v1`) | Translating English family messages to Hindi before reading them | [`SarvamClient.translate`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
+| **Sarvam Translate** (`sarvam-translate:v1`) | Translating English and Hinglish (Hindi typed in English letters) family messages into plain Hindi | [`SarvamClient.translate`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
+| **Mayura** (`mayura:v1`) | Translating messages in other Indian scripts, with automatic language detection | [`SarvamClient.translate`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 
 ## Safety by design
 
@@ -69,11 +70,12 @@ You need an Android phone (Android 11+) with WhatsApp or WhatsApp Business, and 
 SARVAM_API_KEY=your_key scripts/smoke.sh
 ```
 
-This calls Mayura, Bulbul, Saaras and Sarvam 105B once each and prints how long each step took.
+This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints how long each step took.
 
 ## Status
 
 - [x] Day 1: family notification reader, Sarvam client (Saaras, Bulbul, Sarvam 105B, Mayura), voice loop with spoken confirmation, unit tests
+- [x] Live API check: all calls work; measured on 25 Dec 2026: Saaras 443 ms, Sarvam 105B 645 ms, Bulbul 1229 ms, Sarvam Translate 731 ms. Speak-to-confirmation takes about 2.3 s
 - [ ] Tested end to end with a real parent
 - [ ] Video-call handoff ("call my son")
 - [ ] Demo video
@@ -82,7 +84,7 @@ This calls Mayura, Bulbul, Saaras and Sarvam 105B once each and prints how long 
 
 ```
 app/src/main/java/dev/daksh/apnacall/
-  SarvamClient.java   Saaras, Bulbul, Sarvam 105B and Mayura over plain HTTP
+  SarvamClient.java   Saaras, Bulbul, Sarvam 105B, Sarvam Translate and Mayura over plain HTTP
   Assistant.java      Sarvam 105B prompt + tools, turns speech into a decision
   FamilyListener.java WhatsApp notification reader (family allowlist only)
   MainActivity.java   the big-button screen and the confirm-before-send flow

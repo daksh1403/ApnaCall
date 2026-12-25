@@ -10,10 +10,10 @@ hdr=(-H "api-subscription-key: $SARVAM_API_KEY" -H "Authorization: Bearer $SARVA
 step() { printf '%-22s' "$1"; }
 ms() { python3 -c "print(f'{($2-$1)*1000:.0f} ms')" ; }
 
-step "Mayura translate"
+step "Sarvam Translate"
 t0=$(python3 -c 'import time;print(time.time())')
 curl -sS --fail-with-body "${hdr[@]}" -H 'Content-Type: application/json' "$api/translate" \
-  -d '{"input":"Can we talk at six?","source_language_code":"auto","target_language_code":"hi-IN","model":"mayura:v1","mode":"modern-colloquial"}' \
+  -d '{"input":"Can we talk at six?","source_language_code":"en-IN","target_language_code":"hi-IN","model":"sarvam-translate:v1"}' \
   > "$tmp/tr.json"
 t1=$(python3 -c 'import time;print(time.time())'); ms "$t0" "$t1"
 python3 -c 'import json,sys;print("   ->",json.load(open(sys.argv[1]))["translated_text"])' "$tmp/tr.json"
