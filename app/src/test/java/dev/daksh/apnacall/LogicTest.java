@@ -124,4 +124,13 @@ public class LogicTest {
         assertEquals("माँ", Phrases.spokenName("माँ ❤️"));
         assertTrue(Phrases.sent("hi-IN", "Mom 👩").startsWith("Mom को"));
     }
+
+    @Test
+    public void ownSentLinesAreNeverTreatedAsFamily() {
+        // WhatsApp lists the user's own replies with no sender.
+        assertFalse(FamilyListener.isFromFamilySide(null, "Haan kha liya."));
+        assertFalse(FamilyListener.isFromFamilySide("", "Haan kha liya."));
+        assertFalse(FamilyListener.isFromFamilySide("Mom", ""));
+        assertTrue(FamilyListener.isFromFamilySide("Mom", "Khana kha liya?"));
+    }
 }

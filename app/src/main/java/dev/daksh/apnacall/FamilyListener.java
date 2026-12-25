@@ -28,21 +28,28 @@ public class FamilyListener extends NotificationListenerService {
         Bundle extras = n.extras;
         if (extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return;
 
-        String sender = null, text = null;
+        String sender, text;
+        long time = sbn.getPostTime();
         Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES, Parcelable.class);
-        if (messages != null && messages.length > 0 && messages[messages.length - 1] instanceof Bundle last) {
-            text = str(last.getCharSequence("text"));
+        if (messages != null && messages.length > 0) {
+            // In a WhatsApp conversation notification the newest line is last. Lines the user sent
+            // (for example a reply ApnaCall just sent) have no sender: never treat those as family.
+            if (!(messages[messages.length - 1] instanceof Bundle last)) return;
             Person person = last.getParcelable("sender_person", Person.class);
             sender = person != null ? str(person.getName()) : str(last.getCharSequence("sender"));
+            text = str(last.getCharSequence("text"));
+            time = last.getLong("time", time);
+            if (!isFromFamilySide(sender, text)) return;
+        } else {
+            sender = str(extras.getCharSequence(Notification.EXTRA_TITLE));
+            text = str(extras.getCharSequence(Notification.EXTRA_TEXT));
+            if (!isFromFamilySide(sender, text)) return;
         }
-        if (sender == null) sender = str(extras.getCharSequence(Notification.EXTRA_TITLE));
-        if (text == null) text = str(extras.getCharSequence(Notification.EXTRA_TEXT));
-        if (sender == null || text == null || text.isEmpty()) return;
 
         Family family = new Family(Settings.familyNames(this));
         if (!family.contains(sender)) return;
 
-        String seen = sbn.getKey() + "|" + text;
+        String seen = sbn.getKey() + "|" + time + "|" + text;
         if (seen.equals(lastSeen)) return;
         lastSeen = seen;
 
@@ -63,5 +70,10 @@ public class FamilyListener extends NotificationListenerService {
 
     private static String str(CharSequence cs) {
         return cs == null ? null : cs.toString().trim();
+    }
+
+    /** A line is someone else's message only if it has both a sender and some text. */
+    static boolean isFromFamilySide(String sender, String text) {
+        return sender != null && !sender.isEmpty() && text != null && !text.isEmpty();
     }
 }
