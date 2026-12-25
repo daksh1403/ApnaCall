@@ -13,10 +13,12 @@ import android.provider.Settings.Secure;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.util.concurrent.ExecutorService;
@@ -34,7 +36,8 @@ public class MainActivity extends Activity implements MessageStore.Listener {
 
     private TextView messageView, statusView, logView;
     private Button talkButton, sendButton, cancelButton;
-    private EditText keyField, familyField, languageField;
+    private EditText keyField, familyField;
+    private Spinner languagePicker;
 
     /** A reply waiting for the elder's yes. Only one at a time. */
     private volatile String pendingReply;
@@ -263,14 +266,21 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         root.addView(text("Setup (for the family member who installs this)", 16));
         keyField = field("Sarvam API key", Settings.apiKey(this), true);
         familyField = field("Family names as saved in WhatsApp, comma separated", Settings.familyNames(this), false);
-        languageField = field("Language code, e.g. hi-IN", lang, false);
+        languagePicker = new Spinner(this);
+        ArrayAdapter<String> names = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                Phrases.LANGUAGE_NAMES);
+        languagePicker.setAdapter(names);
+        languagePicker.setSelection(Math.max(0, java.util.Arrays.asList(Phrases.LANGUAGES).indexOf(lang)));
         root.addView(keyField);
         root.addView(familyField);
-        root.addView(languageField);
+        root.addView(text("Language", 16));
+        root.addView(languagePicker);
         root.addView(button("Save", v -> {
-            Settings.save(this, keyField.getText().toString(), familyField.getText().toString(),
-                    languageField.getText().toString());
-            log("Saved. Family: " + Settings.familyNames(this));
+            String chosen = Phrases.LANGUAGES[languagePicker.getSelectedItemPosition()];
+            boolean changed = !chosen.equals(Settings.language(this));
+            Settings.save(this, keyField.getText().toString(), familyField.getText().toString(), chosen);
+            log("Saved. Family: " + Settings.familyNames(this) + ". Language: " + chosen);
+            if (changed) recreate();  // redraw the buttons in the new language
         }));
         root.addView(button("Turn on notification access", v ->
                 startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));

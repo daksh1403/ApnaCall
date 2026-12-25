@@ -76,6 +76,7 @@ This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints
 
 - [x] Day 1: family notification reader, Sarvam client (Saaras, Bulbul, Sarvam 105B, Mayura), voice loop with spoken confirmation, unit tests
 - [x] Live API check: all calls work; measured on 25 Dec 2026: Saaras 443 ms, Sarvam 105B 645 ms, Bulbul 1229 ms, Sarvam Translate 731 ms. Speak-to-confirmation takes about 2.3 s
+- [x] 10 Indian languages: Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu (plus English), chosen from a list in setup. Saaras hears them, Bulbul speaks them, and the app's own phrases were translated with Sarvam Translate (`scripts/gen_phrases.py`)
 - [ ] Tested end to end with a real parent
 - [ ] Video-call handoff ("call my son")
 - [ ] Demo video
@@ -85,12 +86,15 @@ This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints
 ```
 app/src/main/java/dev/daksh/apnacall/
   SarvamClient.java   Saaras, Bulbul, Sarvam 105B, Sarvam Translate and Mayura over plain HTTP
+  Phrases.java        What the app says, by language
+  PhraseTable.java    Generated phrases for 9 more Indian languages
   Assistant.java      Sarvam 105B prompt + tools, turns speech into a decision
   FamilyListener.java WhatsApp notification reader (family allowlist only)
   MainActivity.java   the big-button screen and the confirm-before-send flow
   Family.java, Script.java, Wav.java, Phrases.java, Recorder.java, Speaker.java
 app/src/test/...      unit tests for the allowlist, script check, WAV and tool-call parsing
 scripts/smoke.sh      one-shot latency check of every Sarvam API used
+scripts/gen_phrases.py  regenerates PhraseTable.java with Sarvam Translate
 ```
 
 ## License

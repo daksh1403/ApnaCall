@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import static org.junit.Assert.assertNotNull;
 import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -86,5 +87,30 @@ public class LogicTest {
         JSONObject msg = new JSONObject().put("tool_calls", new JSONArray().put(
                 new JSONObject().put("function", new JSONObject().put("name", "read_message_again").put("arguments", "{}"))));
         assertEquals(Assistant.Kind.READ_AGAIN, Assistant.parse(msg).kind());
+    }
+
+    @Test
+    public void everyLanguageHasAFullPhraseRow() {
+        assertEquals(Phrases.LANGUAGES.length, Phrases.LANGUAGE_NAMES.length);
+        for (String lang : Phrases.LANGUAGES) {
+            String code = Phrases.code(lang);
+            if (code.equals("hi") || code.equals("en")) continue;
+            String[] row = PhraseTable.BY_LANGUAGE.get(code);
+            assertNotNull("missing phrases for " + lang, row);
+            assertEquals(PhraseTable.Key.values().length, row.length);
+            for (String phrase : row) {
+                assertFalse(phrase.isBlank());
+                assertFalse("placeholder left in " + lang, phrase.contains("{"));
+            }
+        }
+    }
+
+    @Test
+    public void namesStayOutsideTranslatedText() {
+        String s = Phrases.confirmReply("ta-IN", "Ravi", "சரி");
+        assertTrue(s.startsWith("Ravi. "));
+        assertTrue(s.contains("\"சரி\""));
+        assertEquals("Message from Ravi.", Phrases.messageFrom("en-IN", "Ravi"));
+        assertTrue(Phrases.messageFrom("hi-IN", "Ravi").startsWith("Ravi का"));
     }
 }
