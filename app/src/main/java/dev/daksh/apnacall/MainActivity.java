@@ -118,12 +118,16 @@ public class MainActivity extends Activity implements MessageStore.Listener {
                     return;
                 }
                 FamilyMessage latest = MessageStore.latest();
+                if (latest == null) {
+                    say(Phrases.noMessage(lang));
+                    return;
+                }
                 long t1 = System.currentTimeMillis();
                 Assistant.Decision d = new Assistant(sarvam).decide(heard.text(), latest);
                 log("Sarvam 105B decide: " + (System.currentTimeMillis() - t1) + " ms → " + d.kind());
                 switch (d.kind()) {
                     case REPLY -> {
-                        if (latest == null || !latest.canReply()) {
+                        if (!latest.canReply()) {
                             say(Phrases.cannotReply(lang));
                             return;
                         }
@@ -132,11 +136,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
                         runOnUiThread(() -> showConfirm(true));
                         say(Phrases.confirmReply(lang, latest.sender, d.text()));
                     }
-                    case READ_AGAIN -> {
-                        if (latest == null) say(Phrases.noMessage(lang));
-                        else readAloud(latest);
-                    }
-                    case ANSWER -> say(d.text().isEmpty() ? Phrases.didNotHear(lang) : d.text());
+                    case READ_AGAIN -> readAloud(latest);
                 }
             } catch (Exception e) {
                 fail(e);
@@ -267,8 +267,9 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         keyField = field("Sarvam API key", Settings.apiKey(this), true);
         familyField = field("Family names as saved in WhatsApp, comma separated", Settings.familyNames(this), false);
         languagePicker = new Spinner(this);
-        ArrayAdapter<String> names = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+        ArrayAdapter<String> names = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
                 Phrases.LANGUAGE_NAMES);
+        names.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         languagePicker.setAdapter(names);
         languagePicker.setSelection(Math.max(0, java.util.Arrays.asList(Phrases.LANGUAGES).indexOf(lang)));
         root.addView(keyField);

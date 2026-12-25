@@ -112,11 +112,13 @@ public final class SarvamClient {
             JSONObject body = new JSONObject()
                     .put("model", CHAT_MODEL)
                     .put("messages", messages)
-                    .put("temperature", 0.2)
-                    .put("reasoning_effort", "low")
-                    .put("max_tokens", 1024);
+                    .put("temperature", 0.0)
+                    // null turns thinking off: the choice is simple, and thinking took ~2.7 s and
+                    // sometimes used up every token before answering.
+                    .put("reasoning_effort", JSONObject.NULL)
+                    .put("max_tokens", 256);
             if (tools != null) {
-                body.put("tools", tools).put("tool_choice", "auto");
+                body.put("tools", tools).put("tool_choice", "required");
             }
             JSONObject res = postJson("/v1/chat/completions", body);
             return res.getJSONArray("choices").getJSONObject(0).getJSONObject("message");

@@ -41,14 +41,16 @@ python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print("   ->",d["tran
 step "Sarvam 105B decide"
 t0=$(python3 -c 'import time;print(time.time())')
 curl -sS --fail-with-body "${hdr[@]}" -H 'Content-Type: application/json' "$api/v1/chat/completions" -d @- > "$tmp/chat.json" <<'JSON'
-{"model":"sarvam-105b","temperature":0.2,"reasoning_effort":"low","max_tokens":1024,
+{"model":"sarvam-105b","temperature":0.0,"reasoning_effort":null,"max_tokens":256,
  "messages":[
-  {"role":"system","content":"You help an elderly parent reply to family WhatsApp messages. If they want to reply, call reply_to_family with the exact message, written in the family member's language."},
+  {"role":"system","content":"An elderly parent has just heard the latest family WhatsApp message and has spoken. Call read_message_again if they want to hear it again; otherwise call reply_to_family."},
   {"role":"system","content":"Latest family message, from Mom: \"Can we talk at six?\""},
   {"role":"user","content":"हाँ बेटा, छह बजे ठीक है"}],
  "tools":[{"type":"function","function":{"name":"reply_to_family","description":"Prepare a reply to the latest family message.",
-   "parameters":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"]}}}],
- "tool_choice":"auto"}
+   "parameters":{"type":"object","properties":{}}}},
+  {"type":"function","function":{"name":"read_message_again","description":"Read the latest family message aloud again.",
+   "parameters":{"type":"object","properties":{}}}}],
+ "tool_choice":"required"}
 JSON
 t1=$(python3 -c 'import time;print(time.time())'); ms "$t0" "$t1"
 python3 -c '

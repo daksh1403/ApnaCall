@@ -54,13 +54,28 @@ public final class Phrases {
     public static String cancelled(String l) { return pick(l, Key.CANCELLED, "ठीक है, कुछ नहीं भेजा।", "Okay, nothing was sent."); }
     public static String hello(String l) { return pick(l, Key.HELLO, "नमस्ते! मैं ApnaCall हूँ। परिवार के संदेश मैं आपको पढ़कर सुनाऊँगी।", "Hello! I'm ApnaCall. I'll read your family's messages to you."); }
 
+    /** A contact name fit to be spoken: emoji and other symbols removed, e.g. "Mom 👵" -> "Mom". */
+    static String spokenName(String name) {
+        StringBuilder b = new StringBuilder();
+        name.codePoints().forEach(cp -> {
+            int t = Character.getType(cp);
+            boolean symbol = t == Character.OTHER_SYMBOL || t == Character.SURROGATE || t == Character.MODIFIER_SYMBOL
+                    || cp == 0x200D || cp == 0xFE0F || (cp >= 0x1F000 && cp <= 0x1FAFF);
+            if (!symbol) b.appendCodePoint(cp);
+        });
+        String s = b.toString().trim().replaceAll("\\s+", " ");
+        return s.isEmpty() ? name : s;
+    }
+
     public static String messageFrom(String l, String sender) {
+        sender = spokenName(sender);
         if (hindi(l)) return sender + " का संदेश आया है।";
         String t = table(l, Key.NEW_MESSAGE);
         return t != null ? sender + ": " + t : "Message from " + sender + ".";
     }
 
     public static String confirmReply(String l, String sender, String reply) {
+        sender = spokenName(sender);
         if (hindi(l)) return sender + " को यह भेजूँ? \"" + reply + "\"। भेजना है तो हरा बटन दबाइए।";
         String yours = table(l, Key.YOUR_REPLY), ask = table(l, Key.ASK_SEND);
         if (yours != null && ask != null) return sender + ". " + yours + ": \"" + reply + "\". " + ask;
@@ -68,6 +83,7 @@ public final class Phrases {
     }
 
     public static String sent(String l, String sender) {
+        sender = spokenName(sender);
         if (hindi(l)) return sender + " को भेज दिया।";
         String t = table(l, Key.SENT);
         return t != null ? sender + ": " + t : "Sent to " + sender + ".";

@@ -56,37 +56,40 @@ public class LogicTest {
     }
 
     @Test
-    public void toolCallBecomesReplyDecision() throws Exception {
+    public void replySendsTheElderWordsNotTheModels() throws Exception {
+        // Even if a model put its own text in the arguments, only what was spoken is sent.
         JSONObject msg = new JSONObject().put("content", JSONObject.NULL).put("tool_calls", new JSONArray().put(
                 new JSONObject().put("id", "c1").put("type", "function").put("function", new JSONObject()
                         .put("name", "reply_to_family")
-                        .put("arguments", "{\"message\":\"Yes, let's talk at six.\"}"))));
-        Assistant.Decision d = Assistant.parse(msg);
+                        .put("arguments", "{\"message\":\"Haan kha liya. Aap bhi kha lo.\"}"))));
+        Assistant.Decision d = Assistant.parse(msg, "हम्म, हाँ खा लिया।");
         assertEquals(Assistant.Kind.REPLY, d.kind());
-        assertEquals("Yes, let's talk at six.", d.text());
+        assertEquals("हाँ खा लिया।", d.text());
     }
 
     @Test
-    public void emptyReplyFallsBackToAnswerNotSend() throws Exception {
-        JSONObject msg = new JSONObject().put("content", "").put("tool_calls", new JSONArray().put(
-                new JSONObject().put("function", new JSONObject()
-                        .put("name", "reply_to_family").put("arguments", "{\"message\":\"  \"}"))));
-        assertEquals(Assistant.Kind.ANSWER, Assistant.parse(msg).kind());
-    }
-
-    @Test
-    public void plainAnswerDropsThinking() throws Exception {
-        JSONObject msg = new JSONObject().put("content", "<think>user greets</think> नमस्ते!");
-        Assistant.Decision d = Assistant.parse(msg);
-        assertEquals(Assistant.Kind.ANSWER, d.kind());
-        assertEquals("नमस्ते!", d.text());
+    public void plainTextFromTheModelStillMeansReplyWithConfirmation() throws Exception {
+        JSONObject msg = new JSONObject().put("content", "सुनकर अच्छा लगा। अपना ख्याल रखिएगा।");
+        Assistant.Decision d = Assistant.parse(msg, "हाँ, छह बजे ठीक है");
+        assertEquals(Assistant.Kind.REPLY, d.kind());
+        assertEquals("हाँ, छह बजे ठीक है", d.text());
     }
 
     @Test
     public void readAgainTool() throws Exception {
         JSONObject msg = new JSONObject().put("tool_calls", new JSONArray().put(
                 new JSONObject().put("function", new JSONObject().put("name", "read_message_again").put("arguments", "{}"))));
-        assertEquals(Assistant.Kind.READ_AGAIN, Assistant.parse(msg).kind());
+        assertEquals(Assistant.Kind.READ_AGAIN, Assistant.parse(msg, "फिर से सुनाओ").kind());
+    }
+
+    @Test
+    public void fillerIsDroppedOnlyAtTheStart() {
+        assertEquals("yes, six is fine", Assistant.clean("Hmm, umm yes, six is fine"));
+        assertEquals("हाँ हम्म ठीक है", Assistant.clean("हाँ हम्म ठीक है"));
+        assertEquals("हम्म", Assistant.clean("हम्म"));  // never send an empty reply
+        assertEquals("हम कल आएँगे", Assistant.clean("हम कल आएँगे"));  // "हम" means "we"
+        assertEquals("okay", Assistant.clean("Hmmm okay"));
+        assertEquals("humble pie", Assistant.clean("humble pie"));  // only whole filler words
     }
 
     @Test
@@ -112,5 +115,13 @@ public class LogicTest {
         assertTrue(s.contains("\"சரி\""));
         assertEquals("Message from Ravi.", Phrases.messageFrom("en-IN", "Ravi"));
         assertTrue(Phrases.messageFrom("hi-IN", "Ravi").startsWith("Ravi का"));
+    }
+
+    @Test
+    public void spokenNamesDropEmoji() {
+        assertEquals("Mom", Phrases.spokenName("Mom 👵"));
+        assertEquals("Health Ministry", Phrases.spokenName("Health Ministry 🏥"));
+        assertEquals("माँ", Phrases.spokenName("माँ ❤️"));
+        assertTrue(Phrases.sent("hi-IN", "Mom 👩").startsWith("Mom को"));
     }
 }
