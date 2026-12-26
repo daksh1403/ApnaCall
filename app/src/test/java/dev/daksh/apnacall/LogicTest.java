@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -132,5 +133,50 @@ public class LogicTest {
         assertFalse(FamilyListener.isFromFamilySide("", "Haan kha liya."));
         assertFalse(FamilyListener.isFromFamilySide("Mom", ""));
         assertTrue(FamilyListener.isFromFamilySide("Mom", "Khana kha liya?"));
+    }
+
+    private static JSONObject toolCall(String name, String args) throws Exception {
+        return new JSONObject().put("tool_calls", new JSONArray().put(
+                new JSONObject().put("function", new JSONObject().put("name", name).put("arguments", args))));
+    }
+
+    @Test
+    public void callToolNamesWhoToCall() throws Exception {
+        Assistant.Decision d = Assistant.parse(toolCall("call_family", "{\"who\": \"Rahul\"}"), "राहुल को फ़ोन लगाओ");
+        assertEquals(Assistant.Kind.CALL, d.kind());
+        assertEquals("Rahul", d.text());
+        // Unreadable arguments still mean a call; the name then falls back to the latest sender.
+        assertEquals(Assistant.Kind.CALL, Assistant.parse(toolCall("call_family", "not json"), "call kar do").kind());
+    }
+
+    @Test
+    public void callOnlyGoesToSomeoneOnTheFamilyList() {
+        Family f = new Family("Mom 👩, Rahul");
+        assertEquals("Rahul", Caller.resolve("rahul", "Mom", f));
+        assertEquals("Mom 👩", Caller.resolve(null, "Mom", f));          // no name said: the sender
+        assertEquals("Mom 👩", Caller.resolve("Bank Helpline", "Mom", f)); // never a stranger
+        assertNull(Caller.resolve("Bank Helpline", "Unknown Number", f));
+        assertNull(Caller.resolve(null, null, f));
+        assertEquals(Arrays.asList("Mom 👩", "Rahul"), f.names());
+    }
+
+    @Test
+    public void nudgeAfterTwoQuietDaysAtMostOncePerDay() {
+        long day = Nudge.DAY, now = 100 * day;
+        assertFalse(Nudge.due(0, 0, now));                 // never heard from them: no nudge
+        assertFalse(Nudge.due(now - day, 0, now));          // talked yesterday
+        assertTrue(Nudge.due(now - 2 * day, 0, now));       // two quiet days
+        assertEquals(3, Nudge.days(now - 3 * day - 5, now));
+        assertFalse(Nudge.due(now - 5 * day, now - day / 2, now)); // already nudged today
+        assertTrue(Nudge.due(now - 5 * day, now - day, now));
+    }
+
+    @Test
+    public void callPhrasesKeepTheNameOutsideTranslation() {
+        assertEquals("📞 Mom को कॉल करें", Phrases.callButton("hi-IN", "Mom 👩"));
+        assertEquals("Mom से बात किए 3 दिन हो गए।", Phrases.nudge("hi-IN", "Mom", 3));
+        assertTrue(Phrases.askCall("ta-IN", "Ravi").startsWith("Ravi. "));
+        assertTrue(Phrases.calling("bn-IN", "Ravi").startsWith("Ravi: "));
+        assertEquals("📞 Call Ravi", Phrases.callButton("en-IN", "Ravi"));
     }
 }

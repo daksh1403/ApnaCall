@@ -27,6 +27,30 @@ public final class Settings {
         return prefs(c).getString("language", "hi-IN");
     }
 
+    /** When ApnaCall last called this person, or first heard from them if it never has. 0 if neither. */
+    public static long lastContact(Context c, String name) {
+        String key = Family.normalize(name);
+        SharedPreferences p = prefs(c);
+        return p.getLong("call_" + key, p.getLong("seen_" + key, 0));
+    }
+
+    public static void markSeen(Context c, String name) {
+        String key = "seen_" + Family.normalize(name);
+        if (!prefs(c).contains(key)) prefs(c).edit().putLong(key, System.currentTimeMillis()).apply();
+    }
+
+    public static void markCalled(Context c, String name) {
+        prefs(c).edit().putLong("call_" + Family.normalize(name), System.currentTimeMillis()).apply();
+    }
+
+    public static long lastNudge(Context c, String name) {
+        return prefs(c).getLong("nudge_" + Family.normalize(name), 0);
+    }
+
+    public static void markNudged(Context c, String name) {
+        prefs(c).edit().putLong("nudge_" + Family.normalize(name), System.currentTimeMillis()).apply();
+    }
+
     public static void save(Context c, String apiKey, String family, String language) {
         prefs(c).edit()
                 .putString("api_key", apiKey.trim())

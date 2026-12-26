@@ -82,6 +82,45 @@ public final class Phrases {
         return "Send this to " + sender + "? \"" + reply + "\". Tap the green button to send.";
     }
 
+    public static String callButton(String l, String name) {
+        name = spokenName(name);
+        if (hindi(l)) return "📞 " + name + " को कॉल करें";
+        String t = table(l, Key.CALL_BUTTON);
+        return t != null ? "📞 " + name + " · " + t : "📞 Call " + name;
+    }
+
+    public static String callYes(String l) { return "✅ " + pick(l, Key.CALL_YES, "हाँ, कॉल करो", "Yes, call"); }
+    public static String whoToCall(String l) { return pick(l, Key.WHO_TO_CALL, "किसको कॉल करना है? नाम बोलिए।", "Who should I call? Please say the name."); }
+
+    public static String askCall(String l, String name) {
+        name = spokenName(name);
+        if (hindi(l)) return name + " को कॉल करूँ? हरा बटन दबाइए।";
+        String t = table(l, Key.ASK_CALL);
+        return t != null ? name + ". " + t : "Call " + name + "? Tap the green button to call.";
+    }
+
+    public static String calling(String l, String name) {
+        name = spokenName(name);
+        if (hindi(l)) return name + " को कॉल लगा रही हूँ।";
+        String t = table(l, Key.CALLING);
+        return t != null ? name + ": " + t : "Calling " + name + ".";
+    }
+
+    /** The gentle suggestion after a message, e.g. "Mom से बात किए 3 दिन हो गए।" */
+    public static String nudge(String l, String name, int days) {
+        name = spokenName(name);
+        if (hindi(l)) return name + " से बात किए " + days + " दिन हो गए।";
+        String t = table(l, Key.NUDGE);
+        return t != null ? name + ": " + t : "It's been " + days + " days since you talked to " + name + ".";
+    }
+
+    public static String noContact(String l, String name) {
+        name = spokenName(name);
+        if (hindi(l)) return name + " का नंबर फ़ोन में नहीं मिला।";
+        String t = table(l, Key.NO_CONTACT);
+        return t != null ? name + ": " + t : "I couldn't find " + name + " in your phone.";
+    }
+
     public static String sent(String l, String sender) {
         sender = spokenName(sender);
         if (hindi(l)) return sender + " को भेज दिया।";

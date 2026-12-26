@@ -26,7 +26,8 @@ import java.util.concurrent.Executors;
 
 /**
  * One big screen built for an older person: a large talk button, the latest family message,
- * and a clear Send / Cancel choice before anything goes out. Setup lives at the bottom.
+ * a big call button for each family member, and a clear Yes / No choice before any reply is
+ * sent or any call is started by voice. Setup lives at the bottom.
  */
 public class MainActivity extends Activity implements MessageStore.Listener {
 
@@ -39,9 +40,14 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     private EditText keyField, familyField;
     private Spinner languagePicker;
 
-    /** A reply waiting for the elder's yes. Only one at a time. */
+    private static final int ASK_MIC = 1, ASK_CONTACTS = 2;
+
+    /** A reply or a call waiting for the elder's yes. Only one at a time. */
     private volatile String pendingReply;
     private volatile FamilyMessage pendingFor;
+    private volatile String pendingCall;
+    /** A call to start once the contacts permission is granted. */
+    private volatile String callAfterPermission;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -85,21 +91,40 @@ public class MainActivity extends Activity implements MessageStore.Listener {
             status(Phrases.speaking(lang));
             speaker.playAndWait(wav);
             status(Phrases.tapToTalk(lang));
+            maybeNudge(m.sender);
         } catch (Exception e) {
             fail(e);
         }
+    }
+
+    /** After a message, offer to call the sender if they have not talked for a while. */
+    private void maybeNudge(String sender) {
+        Family family = new Family(Settings.familyNames(this));
+        String name = family.canonical(sender);
+        if (name == null) return;
+        Settings.markSeen(this, name);
+        long now = System.currentTimeMillis();
+        long since = Settings.lastContact(this, name);
+        if (!Nudge.due(since, Settings.lastNudge(this, name), now) || pendingReply != null) return;
+        Settings.markNudged(this, name);
+        String lang = Settings.language(this);
+        log("Nudge: " + Nudge.days(since, now) + " days since the last call with " + name);
+        pendingCall = name;
+        runOnUiThread(() -> showConfirm(true));
+        say(Phrases.nudge(lang, name, Nudge.days(since, now)) + " " + Phrases.askCall(lang, name));
     }
 
     // ---- Elder talks: Saaras -> Sarvam 105B -> Bulbul confirmation ----
 
     private void onTalk() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, ASK_MIC);
             return;
         }
         String lang = Settings.language(this);
         if (!recorder.isRecording()) {
             speaker.stop();  // never record ApnaCall's own voice
+            clearPending();  // speaking again replaces any reply or call waiting for a yes
             recorder.start();
             talkButton.setText(Phrases.stop(lang));
             status(Phrases.listening(lang));
@@ -119,13 +144,25 @@ public class MainActivity extends Activity implements MessageStore.Listener {
                     return;
                 }
                 FamilyMessage latest = MessageStore.latest();
+                Family family = new Family(Settings.familyNames(this));
+                long t1 = System.currentTimeMillis();
+                Assistant.Decision d = new Assistant(sarvam).decide(heard.text(), latest, family);
+                log("Sarvam 105B decide: " + (System.currentTimeMillis() - t1) + " ms → " + d.kind()
+                        + (d.kind() == Assistant.Kind.CALL ? " " + d.text() : ""));
+                if (d.kind() == Assistant.Kind.CALL) {
+                    if (d.text() == null) {
+                        say(Phrases.whoToCall(lang));
+                        return;
+                    }
+                    pendingCall = d.text();
+                    runOnUiThread(() -> showConfirm(true));
+                    say(Phrases.askCall(lang, d.text()));
+                    return;
+                }
                 if (latest == null) {
                     say(Phrases.noMessage(lang));
                     return;
                 }
-                long t1 = System.currentTimeMillis();
-                Assistant.Decision d = new Assistant(sarvam).decide(heard.text(), latest);
-                log("Sarvam 105B decide: " + (System.currentTimeMillis() - t1) + " ms → " + d.kind());
                 switch (d.kind()) {
                     case REPLY -> {
                         if (!latest.canReply()) {
@@ -138,6 +175,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
                         say(Phrases.confirmReply(lang, latest.sender, d.text()));
                     }
                     case READ_AGAIN -> readAloud(latest);
+                    default -> { }
                 }
             } catch (Exception e) {
                 fail(e);
@@ -150,9 +188,12 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     private void onSend() {
         String text = pendingReply;
         FamilyMessage target = pendingFor;
-        showConfirm(false);
-        pendingReply = null;
-        pendingFor = null;
+        String call = pendingCall;
+        clearPending();
+        if (call != null) {
+            startCall(call);
+            return;
+        }
         if (text == null || target == null || !target.canReply()) return;
         String lang = Settings.language(this);
         try {
@@ -169,15 +210,62 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     }
 
     private void onCancel() {
-        showConfirm(false);
-        pendingReply = null;
-        pendingFor = null;
+        clearPending();
         String lang = Settings.language(this);
         log("Cancelled. Nothing was sent.");
         work.execute(() -> say(Phrases.cancelled(lang)));
     }
 
+    // ---- Calls: WhatsApp first, the phone dialler if the contact has no WhatsApp ----
+
+    /** Starts the call. A tap on a call button comes here directly; a spoken request comes after the yes. */
+    private void startCall(String name) {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            callAfterPermission = name;
+            requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, ASK_CONTACTS);
+            return;
+        }
+        speaker.stop();
+        String lang = Settings.language(this);
+        work.execute(() -> {
+            Caller.Call call = Caller.find(this, name);
+            if (call == null) {
+                log("No contact named " + name);
+                say(Phrases.noContact(lang, name));
+                return;
+            }
+            say(Phrases.calling(lang, name));
+            runOnUiThread(() -> {
+                try {
+                    startActivity(call.intent());
+                    Settings.markCalled(this, name);
+                    log("Calling " + name + " by " + call.how());
+                } catch (android.content.ActivityNotFoundException e) {
+                    fail(e);
+                }
+            });
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (code == ASK_CONTACTS) {
+            String name = callAfterPermission;
+            callAfterPermission = null;
+            if (granted && name != null) startCall(name);
+        }
+    }
+
     // ---- Helpers ----
+
+    private void clearPending() {
+        pendingReply = null;
+        pendingFor = null;
+        pendingCall = null;
+        runOnUiThread(() -> showConfirm(false));
+    }
 
     private SarvamClient client() {
         return new SarvamClient(Settings.apiKey(this));
@@ -210,7 +298,9 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         int v = visible ? View.VISIBLE : View.GONE;
         sendButton.setVisibility(v);
         cancelButton.setVisibility(v);
-        if (visible && pendingReply != null) sendButton.setText(Phrases.sendButton(Settings.language(this)) + "\n\"" + pendingReply + "\"");
+        String lang = Settings.language(this);
+        if (visible && pendingCall != null) sendButton.setText(Phrases.callYes(lang) + "\n" + Phrases.spokenName(pendingCall));
+        else if (visible && pendingReply != null) sendButton.setText(Phrases.sendButton(lang) + "\n\"" + pendingReply + "\"");
     }
 
     private void status(String s) {
@@ -264,6 +354,12 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         statusView.setPadding(0, dp(12), 0, dp(12));
         root.addView(statusView);
 
+        for (String name : new Family(Settings.familyNames(this)).names()) {
+            Button call = bigButton(Phrases.callButton(lang, name), v -> startCall(name));
+            call.setTextSize(22);
+            root.addView(call);
+        }
+
         root.addView(text("Setup (for the family member who installs this)", 16));
         keyField = field("Sarvam API key", Settings.apiKey(this), true);
         familyField = field("Family names as saved in WhatsApp, comma separated", Settings.familyNames(this), false);
@@ -279,10 +375,11 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         root.addView(languagePicker);
         root.addView(button("Save", v -> {
             String chosen = Phrases.LANGUAGES[languagePicker.getSelectedItemPosition()];
-            boolean changed = !chosen.equals(Settings.language(this));
+            boolean changed = !chosen.equals(Settings.language(this))
+                    || !familyField.getText().toString().trim().equals(Settings.familyNames(this));
             Settings.save(this, keyField.getText().toString(), familyField.getText().toString(), chosen);
             log("Saved. Family: " + Settings.familyNames(this) + ". Language: " + chosen);
-            if (changed) recreate();  // redraw the buttons in the new language
+            if (changed) recreate();  // redraw the buttons in the new language and the call buttons
         }));
         root.addView(button("Turn on notification access", v ->
                 startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));

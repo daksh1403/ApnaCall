@@ -12,12 +12,16 @@ import java.util.Locale;
 public final class Family {
 
     private final List<String> names = new ArrayList<>();
+    private final List<String> shown = new ArrayList<>();
 
     public Family(String commaSeparated) {
         if (commaSeparated == null) return;
         for (String part : commaSeparated.split(",")) {
             String key = normalize(part);
-            if (!key.isEmpty() && !names.contains(key)) names.add(key);
+            if (!key.isEmpty() && !names.contains(key)) {
+                names.add(key);
+                shown.add(part.trim());
+            }
         }
     }
 
@@ -29,6 +33,17 @@ public final class Family {
     public boolean contains(String sender) {
         String key = normalize(sender);
         return !key.isEmpty() && names.contains(key);
+    }
+
+    /** The names as the family typed them, in order, e.g. ["Mom", "Rahul"]. */
+    public List<String> names() {
+        return java.util.Collections.unmodifiableList(shown);
+    }
+
+    /** The family's own spelling of a name that {@link #contains} matched, e.g. "mom 👩" -> "Mom". */
+    public String canonical(String sender) {
+        int i = names.indexOf(normalize(sender));
+        return i < 0 ? null : shown.get(i);
     }
 
     /** Keeps letters and digits from any script (Hindi included), lower-cased, single-spaced. */

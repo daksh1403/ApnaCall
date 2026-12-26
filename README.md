@@ -20,12 +20,22 @@ Elder taps the big button and speaks
         ▼
 Saaras ── speech to text, language auto-detected
         ▼
-Sarvam 105B ── decides what they want (tool calls: reply / read again / answer)
+Sarvam 105B ── decides what they want (tool calls: reply / read again / call)
         ▼
 Bulbul ── reads the reply back: "माँ को यह भेजूँ? …"
         ▼
 Elder taps ✅ yes → sent through WhatsApp's own Reply action
 ```
+
+### Calling, not just messaging
+
+The track is *Call Family More*, so ApnaCall also helps parents pick up the phone:
+
+- **Say it:** "राहुल को फ़ोन लगाओ" or "Mom se baat karao". Sarvam 105B picks who to call from the family list, ApnaCall asks "Rahul को कॉल करूँ?", and after the ✅ it starts a **WhatsApp voice call** (or a normal phone call if that person has no WhatsApp).
+- **Tap it:** a big 📞 button for each family member on the main screen.
+- **A gentle nudge:** after reading a message, if it has been 2 or more days since ApnaCall last called that person, it says "Mom से बात किए 3 दिन हो गए। Mom को कॉल करूँ?", at most once a day.
+
+In a live test of 12 spoken requests in Hindi and Hinglish, Sarvam 105B chose the right action in 11, in about 0.4 s each. The one miss ("tell him to call me") becomes a call that still waits for the elder's yes.
 
 ## Sarvam products used
 
@@ -33,14 +43,15 @@ Elder taps ✅ yes → sent through WhatsApp's own Reply action
 |---|---|---|
 | **Saaras** (`saaras:v4`) | Understanding what the elder says, in any Indian language | [`SarvamClient.transcribe`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 | **Bulbul** (`bulbul:v3`) | Reading messages and confirmations aloud, a little slower than normal | [`SarvamClient.speak`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
-| **Sarvam 105B** (`sarvam-105b`) | Turning speech into one safe action, using tool calling | [`Assistant`](app/src/main/java/dev/daksh/apnacall/Assistant.java) |
+| **Sarvam 105B** (`sarvam-105b`) | Turning speech into one safe action (reply, read again or call someone), using tool calling | [`Assistant`](app/src/main/java/dev/daksh/apnacall/Assistant.java) |
 | **Sarvam Translate** (`sarvam-translate:v1`) | Translating English and Hinglish (Hindi typed in English letters) family messages into plain Hindi | [`SarvamClient.translate`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 | **Mayura** (`mayura:v1`) | Translating messages in other Indian scripts, with automatic language detection | [`SarvamClient.translate`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 
 ## Safety by design
 
 - **Family only.** ApnaCall ignores every notification except one-to-one WhatsApp chats from names on the family list. Group chats and strangers are never read or stored.
-- **Nothing is sent without a yes.** Every reply is read back aloud and shown on screen, and only goes out when the elder taps "हाँ, भेजो".
+- **Nothing is sent without a yes.** Every reply is read back aloud and shown on screen, and only goes out when the elder taps "हाँ, भेजो". A call asked for by voice also waits for "हाँ, कॉल करो".
+- **Calls only go to family.** The person to call must be on the family list; the model cannot pick anyone else. Contacts are read on the phone only, to find the number.
 - **No server, no storage.** Messages stay in memory on the phone. The app talks only to Sarvam's API, using the family's own API key.
 - **Uses WhatsApp's own Reply button**, the same one in the notification. No accessibility hacks and no WhatsApp automation.
 
