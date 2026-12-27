@@ -4,6 +4,8 @@
 
 Built for the **Sarvam Year-End Hackathon 2026**, track **Call Family More**.
 
+**[⬇ Download the Android app (APK)](https://github.com/daksh1403/ApnaCall/releases/latest)** · Android 11 or newer · bring your own Sarvam API key
+
 Many parents and grandparents get messages from their children every day but find typing, small buttons and English hard. So the messages sit unread and the calls get fewer. ApnaCall reads each family message aloud in Hindi (or their language), listens to their spoken answer, reads the reply back, and sends it only after they say yes.
 
 ## How it works
