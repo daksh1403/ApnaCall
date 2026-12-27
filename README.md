@@ -43,7 +43,7 @@ In a live test of 12 spoken requests in Hindi and Hinglish, Sarvam 105B chose th
 
 Families send photos too: a prescription, an electricity bill, a school notice. Many parents cannot read the small print, or it is in English. ApnaCall reads it to them:
 
-- **📷 Read a document:** take a photo with the camera, or **🖼 choose a photo** already on the phone, or **share** a photo from WhatsApp to ApnaCall.
+- **Read a document:** take a photo with the camera, or **choose a photo** already on the phone, or **share** a photo from WhatsApp to ApnaCall.
 - **Sarvam Document AI** (Sarvam Vision) reads the writing, printed or handwritten, in English or any Indian language.
 - **Sarvam 105B** explains it in at most 5 short sentences in the parent's language: what kind of paper it is, and what it says. It keeps medicine names, doses, amounts and dates exactly as written and adds no advice of its own. **Bulbul** speaks it.
 
@@ -102,7 +102,7 @@ This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints
 - [x] Day 1: family notification reader, Sarvam client (Saaras, Bulbul, Sarvam 105B, Mayura), voice loop with spoken confirmation, unit tests
 - [x] Live API check: all calls work; measured on 25 Dec 2026: Saaras 443 ms, Sarvam 105B 645 ms, Bulbul 1229 ms, Sarvam Translate 731 ms. Speak-to-confirmation takes about 2.3 s
 - [x] 10 Indian languages: Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu (plus English), chosen from a list in setup. Saaras hears them, Bulbul speaks them, and the app's own phrases were translated with Sarvam Translate (`scripts/gen_phrases.py`)
-- [x] Day 3: a new, warmer screen (big type, one big talk button, coloured family rows, setup folded away) and reading paper aloud with Document AI
+- [x] Day 3: a new, calmer screen (big type, drawn icons instead of emoji, one big talk button that turns red while listening, Yes and No side by side, a row per family member, setup folded away) and reading paper aloud with Document AI. On the phone: Document AI 1.5 s, Sarvam 105B explanation 0.4 s
 - [ ] Tested end to end with a real parent
 - [ ] Video-call handoff ("call my son")
 - [ ] Demo video

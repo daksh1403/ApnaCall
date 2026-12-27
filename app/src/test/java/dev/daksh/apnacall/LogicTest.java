@@ -173,11 +173,11 @@ public class LogicTest {
 
     @Test
     public void callPhrasesKeepTheNameOutsideTranslation() {
-        assertEquals("📞 Mom को कॉल करें", Phrases.callButton("hi-IN", "Mom 👩"));
+        assertEquals("Mom को कॉल करें", Phrases.callButton("hi-IN", "Mom 👩"));
         assertEquals("Mom से बात किए 3 दिन हो गए।", Phrases.nudge("hi-IN", "Mom", 3));
         assertTrue(Phrases.askCall("ta-IN", "Ravi").startsWith("Ravi. "));
         assertTrue(Phrases.calling("bn-IN", "Ravi").startsWith("Ravi: "));
-        assertEquals("📞 Call Ravi", Phrases.callButton("en-IN", "Ravi"));
+        assertEquals("Call Ravi", Phrases.callButton("en-IN", "Ravi"));
     }
 
     @Test

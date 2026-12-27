@@ -23,6 +23,7 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -44,7 +45,6 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     private Speaker speaker;
 
     private TextView messageView, statusView, logView;
-    private Button talkButton, sendButton, cancelButton;
     private EditText keyField, familyField;
     private Spinner languagePicker;
 
@@ -372,6 +372,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     }
 
     private void fail(Exception e) {
+        android.util.Log.w("ApnaCall", "Failed", e);
         log("Error: " + e.getMessage());
         status("Something went wrong. Please try again.");
     }
@@ -379,6 +380,8 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     private void showLatest(FamilyMessage m) {
         String lang = Settings.language(this);
         labelView.setText(Phrases.latest(lang));
+        labelIcon.setImageDrawable(tinted(R.drawable.ic_chat, PRIMARY));
+        labelView.setTextColor(PRIMARY);
         if (m == null) {
             senderView.setVisibility(View.GONE);
             messageView.setText(Phrases.noMessage(lang));
@@ -389,19 +392,25 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         }
     }
 
+    private android.graphics.drawable.Drawable tinted(int res, int color) {
+        android.graphics.drawable.Drawable d = getDrawable(res).mutate();
+        d.setTint(color);
+        return d;
+    }
+
     private void showPaper(String said) {
         labelView.setText(Phrases.paper(Settings.language(this)));
+        labelIcon.setImageDrawable(tinted(R.drawable.ic_doc, INDIGO));
+        labelView.setTextColor(INDIGO);
         senderView.setVisibility(View.GONE);
         messageView.setText(said);
     }
 
     private void showConfirm(boolean visible) {
-        int v = visible ? View.VISIBLE : View.GONE;
-        sendButton.setVisibility(v);
-        cancelButton.setVisibility(v);
+        confirmRow.setVisibility(visible ? View.VISIBLE : View.GONE);
         String lang = Settings.language(this);
-        if (visible && pendingCall != null) sendButton.setText(Phrases.callYes(lang) + "\n" + Phrases.spokenName(pendingCall));
-        else if (visible && pendingReply != null) sendButton.setText(Phrases.sendButton(lang) + "\n\"" + pendingReply + "\"");
+        if (visible && pendingCall != null) sendTile.setText(Phrases.callYes(lang));
+        else if (visible) sendTile.setText(Phrases.sendButton(lang));
     }
 
     private void status(String s) {
@@ -409,6 +418,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     }
 
     private void log(String line) {
+        android.util.Log.i("ApnaCall", line);
         runOnUiThread(() -> logView.append(line + "\n"));
     }
 
@@ -425,21 +435,40 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         }
     }
 
-    // ---- UI: warm colours, big type, one clear action at a time ----
+    // ---- UI: calm colours, big type, drawn icons, one clear action at a time ----
 
-    static final int CREAM = 0xFFFFF7ED, INK = 0xFF1C1917, MUTED = 0xFF78716C, CARD = 0xFFFFFFFF,
-            SAFFRON = 0xFFEA580C, SAFFRON_SOFT = 0xFFFFEDD5, RED = 0xFFDC2626, GREEN = 0xFF15803D,
-            GREEN_SOFT = 0xFFDCFCE7, BLUE = 0xFF1D4ED8, BLUE_SOFT = 0xFFDBEAFE, LINE = 0xFFE7E5E4;
-    static final int[] AVATARS = {0xFFEA580C, 0xFF0D9488, 0xFF7C3AED, 0xFFDB2777, 0xFF2563EB, 0xFFCA8A04};
+    static final int BG = 0xFFF8F5F0, INK = 0xFF1F2328, MUTED = 0xFF6B6560, CARD = 0xFFFFFFFF, LINE = 0xFFE9E4DC,
+            PRIMARY = 0xFFC2410C, PRIMARY_SOFT = 0xFFFDEBDD, RED = 0xFFB91C1C, RED_SOFT = 0xFFFDE8E8,
+            GREEN = 0xFF15803D, GREEN_SOFT = 0xFFE3F5E9, TEAL = 0xFF0F766E, TEAL_SOFT = 0xFFDDF3F0,
+            INDIGO = 0xFF3730A3, INDIGO_SOFT = 0xFFE6E8FB;
+    static final int[] AVATARS = {0xFFC2410C, 0xFF0F766E, 0xFF6D28D9, 0xFFBE185D, 0xFF1D4ED8, 0xFFA16207};
+
+    /** A big tappable block: an icon above or beside a label. */
+    static final class Tile {
+        final LinearLayout view;
+        final ImageView icon;
+        final TextView label;
+
+        Tile(LinearLayout view, ImageView icon, TextView label) {
+            this.view = view;
+            this.icon = icon;
+            this.label = label;
+        }
+
+        void setText(String s) { label.setText(s); }
+        void setVisibility(int v) { view.setVisibility(v); }
+    }
 
     private TextView labelView, senderView;
-    private LinearLayout setupBox;
+    private ImageView labelIcon;
+    private LinearLayout setupBox, confirmRow;
+    private ScrollView scroll;
 
     private View buildUi() {
         String lang = Settings.language(this);
-        getWindow().getDecorView().setBackgroundColor(CREAM);
-        getWindow().setStatusBarColor(CREAM);
-        getWindow().setNavigationBarColor(CREAM);
+        getWindow().getDecorView().setBackgroundColor(BG);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
         if (getWindow().getInsetsController() != null) {
             int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
@@ -448,108 +477,137 @@ public class MainActivity extends Activity implements MessageStore.Listener {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(12), dp(18), dp(28));
+        root.setPadding(dp(20), dp(16), dp(20), dp(32));
 
-        // Header: name and today's date in the elder's language.
-        TextView title = text("🙏 ApnaCall", 30, SAFFRON);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
-        TextView date = text(today(lang), 18, MUTED);
-        root.addView(date, spaced(0, 2, 0, 14));
+        // Header: name and date on the left, a quiet settings button on the right.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("ApnaCall", 28, INK);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        title.setLetterSpacing(-0.01f);
+        names.addView(title);
+        names.addView(text(today(lang), 17, MUTED));
+        header.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView gear = icon(R.drawable.ic_tune, MUTED, 26);
+        gear.setPadding(dp(12), dp(12), dp(12), dp(12));
+        gear.setBackground(ripple(oval(CARD, LINE)));
+        gear.setContentDescription("Setup");
+        gear.setOnClickListener(v -> toggleSetup());
+        header.addView(gear, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        root.addView(header, spaced(0, 0, 0, 18));
 
-        // The latest family message, or the photo being read.
-        LinearLayout card = card(CARD);
-        labelView = text(Phrases.latest(lang), 16, SAFFRON);
+        // The latest family message, or the paper being read.
+        LinearLayout card = card();
+        LinearLayout labelRow = new LinearLayout(this);
+        labelRow.setGravity(Gravity.CENTER_VERTICAL);
+        labelIcon = icon(R.drawable.ic_chat, PRIMARY, 18);
+        labelRow.addView(labelIcon, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        labelView = text(Phrases.latest(lang), 16, PRIMARY);
         labelView.setTypeface(Typeface.DEFAULT_BOLD);
-        senderView = text("", 24, INK);
+        labelView.setPadding(dp(8), 0, 0, 0);
+        labelRow.addView(labelView);
+        senderView = text("", 22, INK);
         senderView.setTypeface(Typeface.DEFAULT_BOLD);
         messageView = text("", 24, INK);
-        messageView.setLineSpacing(dp(4), 1f);
-        card.addView(labelView);
-        card.addView(senderView, spaced(0, 6, 0, 2));
-        card.addView(messageView);
-        root.addView(card, spaced(0, 0, 0, 16));
+        messageView.setLineSpacing(dp(5), 1f);
+        card.addView(labelRow);
+        card.addView(senderView, spaced(0, 10, 0, 2));
+        card.addView(messageView, spaced(0, 6, 0, 0));
+        root.addView(card, spaced(0, 0, 0, 18));
 
         // The one big button.
-        talkButton = pill(Phrases.talk(lang), SAFFRON, Color.WHITE, 30, 128, v -> onTalk());
-        root.addView(talkButton, spaced(0, 0, 0, 10));
+        Tile talk = tile(R.drawable.ic_mic, Phrases.talk(lang), PRIMARY, Color.WHITE, 30, 44, true);
+        talk.view.setMinimumHeight(dp(150));
+        talk.view.setElevation(dp(4));
+        talk.view.setOnClickListener(v -> onTalk());
+        talkTile = talk;
+        root.addView(talk.view, spaced(0, 0, 0, 10));
 
-        statusView = text(Phrases.tapToTalk(lang), 20, INK);
+        statusView = text(Phrases.tapToTalk(lang), 19, MUTED);
         statusView.setGravity(Gravity.CENTER);
-        statusView.setPadding(dp(16), dp(12), dp(16), dp(12));
-        statusView.setBackground(round(SAFFRON_SOFT, 18, 0));
-        root.addView(statusView, spaced(0, 0, 0, 12));
+        statusView.setPadding(dp(12), dp(6), dp(12), dp(14));
+        root.addView(statusView);
 
-        // Yes / No, shown only while a reply or a call waits for the elder's choice.
-        sendButton = pill(Phrases.sendButton(lang), GREEN, Color.WHITE, 26, 100, v -> onSend());
-        cancelButton = pill(Phrases.cancelButton(lang), CARD, RED, 24, 84, v -> onCancel());
-        cancelButton.setBackground(ripple(round(CARD, 28, RED)));
-        root.addView(sendButton, spaced(0, 0, 0, 10));
-        root.addView(cancelButton, spaced(0, 0, 0, 12));
+        // Yes / No, side by side, shown only while a reply or a call waits for the elder's choice.
+        confirmRow = new LinearLayout(this);
+        confirmRow.setOrientation(LinearLayout.HORIZONTAL);
+        sendTile = tile(R.drawable.ic_check, Phrases.sendButton(lang), GREEN, Color.WHITE, 22, 36, true);
+        sendTile.view.setMinimumHeight(dp(124));
+        sendTile.view.setElevation(dp(3));
+        sendTile.view.setOnClickListener(v -> onSend());
+        cancelTile = tile(R.drawable.ic_close, Phrases.cancelButton(lang), CARD, RED, 22, 36, true);
+        cancelTile.view.setMinimumHeight(dp(124));
+        cancelTile.view.setBackground(ripple(round(CARD, 28, RED)));
+        cancelTile.view.setOnClickListener(v -> onCancel());
+        confirmRow.addView(sendTile.view, weighted(0));
+        confirmRow.addView(cancelTile.view, weighted(12));
+        root.addView(confirmRow, spaced(0, 0, 0, 18));
         showConfirm(false);
 
-        // Read a paper: camera or a photo already on the phone.
+        // Read a paper: the camera, or a photo already on the phone.
         LinearLayout photos = new LinearLayout(this);
         photos.setOrientation(LinearLayout.HORIZONTAL);
-        Button camera = pill(Phrases.readPaper(lang), BLUE, Color.WHITE, 21, 92, v -> onReadPaper());
-        Button pick = pill(Phrases.pickPhoto(lang), BLUE_SOFT, BLUE, 21, 92, v -> onPickPhoto());
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        half2.leftMargin = dp(10);
-        photos.addView(camera, half);
-        photos.addView(pick, half2);
-        root.addView(photos, spaced(0, 6, 0, 18));
+        Tile camera = tile(R.drawable.ic_camera, Phrases.readPaper(lang), INDIGO, Color.WHITE, 19, 34, true);
+        camera.view.setOnClickListener(v -> onReadPaper());
+        Tile pick = tile(R.drawable.ic_image, Phrases.pickPhoto(lang), INDIGO_SOFT, INDIGO, 19, 34, true);
+        pick.view.setOnClickListener(v -> onPickPhoto());
+        for (Tile t : new Tile[]{camera, pick}) t.view.setMinimumHeight(dp(124));
+        photos.addView(camera.view, weighted(0));
+        photos.addView(pick.view, weighted(12));
+        root.addView(photos, spaced(0, 0, 0, 26));
 
         // A big row per family member: tap to call.
         java.util.List<String> family = new Family(Settings.familyNames(this)).names();
         if (!family.isEmpty()) {
-            TextView head = text(Phrases.callFamily(lang), 20, INK);
+            TextView head = text(Phrases.callFamily(lang), 18, MUTED);
             head.setTypeface(Typeface.DEFAULT_BOLD);
-            root.addView(head, spaced(4, 0, 0, 8));
-            for (int i = 0; i < family.size(); i++) root.addView(familyRow(family.get(i), i, lang), spaced(0, 0, 0, 10));
+            root.addView(head, spaced(4, 0, 0, 10));
+            for (int i = 0; i < family.size(); i++) root.addView(familyRow(family.get(i), i, lang), spaced(0, 0, 0, 12));
         }
 
         // Setup, folded away: it is for the family member who installs the app.
-        TextView setupToggle = text("⚙  Setup (for the family member who installs this)", 16, MUTED);
-        setupToggle.setPadding(dp(4), dp(18), dp(4), dp(10));
-        root.addView(setupToggle);
-        setupBox = card(CARD);
-        setupToggle.setOnClickListener(v -> setupBox.setVisibility(
-                setupBox.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        TextView setupLink = text("Setup (for the family member who installs this)", 15, MUTED);
+        setupLink.setGravity(Gravity.CENTER);
+        setupLink.setPadding(dp(8), dp(20), dp(8), dp(12));
+        setupLink.setOnClickListener(v -> toggleSetup());
+        root.addView(setupLink);
+        setupBox = card();
         keyField = field("Sarvam API key", Settings.apiKey(this), true);
         familyField = field("Family names as saved in WhatsApp, comma separated", Settings.familyNames(this), false);
         languagePicker = new Spinner(this);
-        ArrayAdapter<String> names = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
+        ArrayAdapter<String> langs = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
                 Phrases.LANGUAGE_NAMES);
-        names.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        languagePicker.setAdapter(names);
+        langs.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        languagePicker.setAdapter(langs);
         languagePicker.setSelection(Math.max(0, java.util.Arrays.asList(Phrases.LANGUAGES).indexOf(lang)));
         setupBox.addView(text("Sarvam API key", 15, MUTED));
         setupBox.addView(keyField);
-        setupBox.addView(text("Family names", 15, MUTED), spaced(0, 10, 0, 0));
+        setupBox.addView(text("Family names", 15, MUTED), spaced(0, 12, 0, 0));
         setupBox.addView(familyField);
-        setupBox.addView(text("Language", 15, MUTED), spaced(0, 10, 0, 0));
+        setupBox.addView(text("Language", 15, MUTED), spaced(0, 12, 0, 0));
         setupBox.addView(languagePicker);
-        setupBox.addView(pill("Save", SAFFRON, Color.WHITE, 18, 56, v -> {
+        setupBox.addView(pill("Save", PRIMARY, Color.WHITE, v -> {
             String chosen = Phrases.LANGUAGES[languagePicker.getSelectedItemPosition()];
             boolean changed = !chosen.equals(Settings.language(this))
                     || !familyField.getText().toString().trim().equals(Settings.familyNames(this));
             Settings.save(this, keyField.getText().toString(), familyField.getText().toString(), chosen);
             log("Saved. Family: " + Settings.familyNames(this) + ". Language: " + chosen);
             if (changed) recreate();  // redraw the buttons in the new language and the call buttons
-        }), spaced(0, 14, 0, 8));
-        setupBox.addView(pill("Turn on notification access", SAFFRON_SOFT, SAFFRON, 16, 52, v ->
+        }), spaced(0, 16, 0, 8));
+        setupBox.addView(pill("Turn on notification access", PRIMARY_SOFT, PRIMARY, v ->
                 startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), spaced(0, 0, 0, 8));
-        setupBox.addView(pill("Test voice", SAFFRON_SOFT, SAFFRON, 16, 52,
-                v -> work.execute(() -> say(Phrases.hello(Settings.language(this))))), spaced(0, 0, 0, 8));
+        setupBox.addView(pill("Test voice", PRIMARY_SOFT, PRIMARY,
+                v -> work.execute(() -> say(Phrases.hello(Settings.language(this))))), spaced(0, 0, 0, 10));
         logView = text("", 12, MUTED);
         logView.setTypeface(Typeface.MONOSPACE);
         setupBox.addView(logView);
         setupBox.setVisibility(Settings.apiKey(this).isEmpty() ? View.VISIBLE : View.GONE);
         root.addView(setupBox);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setClipToPadding(false);
+        scroll = new ScrollView(this);
         scroll.addView(root);
         // Android 15+ draws behind the status and navigation bars: keep the content clear of them.
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -561,40 +619,52 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         return scroll;
     }
 
-    /** A family member: a coloured circle with their initial, their name, and a green call button. */
+    private Tile talkTile, sendTile, cancelTile;
+
+    private void toggleSetup() {
+        boolean open = setupBox.getVisibility() != View.VISIBLE;
+        setupBox.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (open) scroll.post(() -> scroll.smoothScrollTo(0, setupBox.getTop()));
+    }
+
+    /** A family member: a coloured circle with their initials, their name, and a call button. */
     private View familyRow(String name, int index, String lang) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(12), dp(14), dp(12));
-        row.setBackground(ripple(round(CARD, 22, LINE)));
-        row.setMinimumHeight(dp(84));
+        row.setPadding(dp(14), dp(14), dp(14), dp(14));
+        row.setBackground(ripple(round(CARD, 24, LINE)));
+        row.setMinimumHeight(dp(88));
         row.setOnClickListener(v -> startCall(name));
         row.setContentDescription(Phrases.callButton(lang, name));
 
         String shown = Phrases.spokenName(name);
-        TextView avatar = text(shown.isEmpty() ? "?" : shown.substring(0, shown.offsetByCodePoints(0, 1)).toUpperCase(), 26, Color.WHITE);
+        TextView avatar = text(initials(shown), 22, Color.WHITE);
         avatar.setTypeface(Typeface.DEFAULT_BOLD);
         avatar.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(AVATARS[index % AVATARS.length]);
-        avatar.setBackground(circle);
+        avatar.setBackground(oval(AVATARS[index % AVATARS.length], 0));
         row.addView(avatar, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
-        TextView label = text(shown, 24, INK);
+        TextView label = text(shown, 23, INK);
         label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setPadding(dp(14), 0, dp(8), 0);
+        label.setPadding(dp(16), 0, dp(8), 0);
         row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView call = text("📞", 26, GREEN);
-        call.setGravity(Gravity.CENTER);
-        GradientDrawable green = new GradientDrawable();
-        green.setShape(GradientDrawable.OVAL);
-        green.setColor(GREEN_SOFT);
-        call.setBackground(green);
+        ImageView call = icon(R.drawable.ic_call, Color.WHITE, 28);
+        call.setPadding(dp(15), dp(15), dp(15), dp(15));
+        call.setBackground(oval(TEAL, 0));
         row.addView(call, new LinearLayout.LayoutParams(dp(60), dp(60)));
         return row;
+    }
+
+    static String initials(String name) {
+        String[] parts = name.trim().split("\\s+");
+        if (parts.length == 0 || parts[0].isEmpty()) return "?";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(2, parts.length); i++) {
+            b.append(parts[i], 0, parts[i].offsetByCodePoints(0, 1));
+        }
+        return b.toString().toUpperCase();
     }
 
     private String today(String lang) {
@@ -603,12 +673,47 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         return java.text.DateFormat.getDateInstance(java.text.DateFormat.FULL, locale).format(new java.util.Date());
     }
 
-    private LinearLayout card(int color) {
+    private Tile tile(int iconRes, String label, int bg, int fg, int sp, int iconDp, boolean vertical) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(14), dp(16), dp(14), dp(16));
+        box.setBackground(ripple(round(bg, 28, 0)));
+        box.setClickable(true);
+        box.setFocusable(true);
+        ImageView i = icon(iconRes, fg, iconDp);
+        box.addView(i, new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)));
+        TextView t = text(label, sp, fg);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(8), 0, 0);
+        box.addView(t);
+        box.setContentDescription(label);
+        return new Tile(box, i, t);
+    }
+
+    private ImageView icon(int res, int tint, int sizeDp) {
+        ImageView v = new ImageView(this);
+        android.graphics.drawable.Drawable d = getDrawable(res).mutate();
+        d.setTint(tint);
+        v.setImageDrawable(d);
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        return v;
+    }
+
+    private void tintTile(Tile t, int iconRes, int bg, int fg) {
+        android.graphics.drawable.Drawable d = getDrawable(iconRes).mutate();
+        d.setTint(fg);
+        t.icon.setImageDrawable(d);
+        t.label.setTextColor(fg);
+        t.view.setBackground(ripple(round(bg, 28, 0)));
+    }
+
+    private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(20), dp(18), dp(20), dp(20));
-        c.setBackground(round(color, 24, LINE));
-        c.setElevation(dp(2));
+        c.setPadding(dp(20), dp(18), dp(20), dp(22));
+        c.setBackground(round(CARD, 28, LINE));
         return c;
     }
 
@@ -616,36 +721,47 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(dp(radiusDp));
-        if (stroke != 0) d.setStroke(dp(2), stroke);
+        if (stroke != 0) d.setStroke(dp(stroke == LINE ? 1 : 2), stroke);
+        return d;
+    }
+
+    private GradientDrawable oval(int color, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        if (stroke != 0) d.setStroke(dp(1), stroke);
         return d;
     }
 
     private RippleDrawable ripple(GradientDrawable shape) {
-        return new RippleDrawable(ColorStateList.valueOf(0x33000000), shape, null);
+        return new RippleDrawable(ColorStateList.valueOf(0x26000000), shape, null);
     }
 
-    private Button pill(String label, int bg, int fg, int sp, int minHeightDp, View.OnClickListener l) {
+    private Button pill(String label, int bg, int fg, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(sp);
+        b.setTextSize(17);
         b.setTextColor(fg);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(minHeightDp));
-        b.setMinimumHeight(dp(minHeightDp));
-        b.setPadding(dp(16), dp(12), dp(16), dp(12));
+        b.setMinHeight(dp(54));
+        b.setMinimumHeight(dp(54));
         b.setStateListAnimator(null);
-        b.setBackground(ripple(round(bg, 28, 0)));
-        b.setElevation(bg == CARD || bg == SAFFRON_SOFT || bg == BLUE_SOFT ? 0 : dp(3));
+        b.setBackground(ripple(round(bg, 27, 0)));
         b.setOnClickListener(l);
         return b;
     }
 
     private void paintTalk(boolean recording) {
         String lang = Settings.language(this);
-        talkButton.setText(recording ? Phrases.stop(lang) : Phrases.talk(lang));
-        talkButton.setBackground(ripple(round(recording ? RED : SAFFRON, 28, 0)));
+        talkTile.setText(recording ? Phrases.stop(lang) : Phrases.talk(lang));
+        tintTile(talkTile, recording ? R.drawable.ic_stop : R.drawable.ic_mic, recording ? RED : PRIMARY, Color.WHITE);
+    }
+
+    private LinearLayout.LayoutParams weighted(int leftMarginDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        p.leftMargin = dp(leftMarginDp);
+        return p;
     }
 
     private LinearLayout.LayoutParams spaced(int l, int t, int r, int b) {
