@@ -54,6 +54,14 @@ public final class Phrases {
     public static String cancelled(String l) { return pick(l, Key.CANCELLED, "ठीक है, कुछ नहीं भेजा।", "Okay, nothing was sent."); }
     public static String hello(String l) { return pick(l, Key.HELLO, "नमस्ते! मैं ApnaCall हूँ। परिवार के संदेश मैं आपको पढ़कर सुनाऊँगी।", "Hello! I'm ApnaCall. I'll read your family's messages to you."); }
 
+    public static String readPaper(String l) { return "📷 " + pick(l, Key.READ_PAPER, "कागज़ पढ़कर सुनाओ", "Read a paper"); }
+    public static String pickPhoto(String l) { return "🖼 " + pick(l, Key.PICK_PHOTO, "फ़ोटो चुनिए", "Choose a photo"); }
+    public static String readingPhoto(String l) { return pick(l, Key.READING_PHOTO, "फ़ोटो पढ़ रही हूँ, एक पल…", "Reading the photo. One moment…"); }
+    public static String noWriting(String l) { return pick(l, Key.NO_WRITING, "इस फ़ोटो में मुझे कुछ लिखा हुआ नहीं मिला। अच्छी रोशनी में फिर से फ़ोटो लीजिए।", "I couldn't find any writing in this photo. Please take it again in good light."); }
+    public static String latest(String l) { return pick(l, Key.LATEST, "नया संदेश", "Latest message"); }
+    public static String callFamily(String l) { return pick(l, Key.CALL_FAMILY, "परिवार को कॉल करें", "Call your family"); }
+    public static String paper(String l) { return "📄 " + pick(l, Key.PAPER, "कागज़ की फ़ोटो", "Photo of a paper"); }
+
     /** A contact name fit to be spoken: emoji and other symbols removed, e.g. "Mom 👵" -> "Mom". */
     static String spokenName(String name) {
         StringBuilder b = new StringBuilder();

@@ -14,11 +14,14 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Plain HTTP client for the Sarvam APIs ApnaCall uses:
  * Bulbul (text to speech), Saaras (speech to text), Sarvam 105B (chat + tool calls),
- * Sarvam Translate and Mayura (translation). No SDK, so the app has no third-party dependencies.
+ * Sarvam Translate and Mayura (translation), and Document AI (reading photos of paper).
+ * No SDK, so the app has no third-party dependencies.
  */
 public final class SarvamClient {
 
@@ -29,6 +32,7 @@ public final class SarvamClient {
     static final String CHAT_MODEL = "sarvam-105b";
     static final String TRANSLATE_MODEL = "sarvam-translate:v1";
     static final String DETECT_MODEL = "mayura:v1";
+    static final String DOC_JOBS = "/doc-ai/v1/job/";
 
     private final String apiKey;
 
@@ -106,8 +110,67 @@ public final class SarvamClient {
         }
     }
 
+    /**
+     * Document AI: reads the writing in a photo (printed or handwritten, any Indian language or
+     * English) and returns it as Markdown. Parse is a job: start it, wait until it finishes, then
+     * download a ZIP that holds the Markdown file. A one-page photo takes about a second.
+     */
+    public String readDocument(byte[] jpeg) throws IOException {
+        String boundary = "apnacall-" + UUID.randomUUID();
+        ByteArrayOutputStream form = new ByteArrayOutputStream();
+        addField(form, boundary, "output_format", "md");
+        addField(form, boundary, "content_type", "mixed");
+        form.write(("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\n"
+                + "Content-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        form.write(jpeg);
+        form.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        try {
+            String job = new JSONObject(post(DOC_JOBS + "parse", "multipart/form-data; boundary=" + boundary,
+                    form.toByteArray())).getString("job_id");
+            long deadline = System.currentTimeMillis() + 60_000;
+            while (true) {
+                JSONObject status = new JSONObject(get(DOC_JOBS + job + "/status"));
+                String state = status.optString("status");
+                if (state.equals("completed") || state.equals("partially_completed")) break;
+                if (state.equals("failed") || state.equals("rejected")) {
+                    throw new IOException("Document AI could not read the photo: " + status.optJSONObject("error"));
+                }
+                if (System.currentTimeMillis() > deadline) throw new IOException("Document AI took too long");
+                Thread.sleep(700);
+            }
+            String url = new JSONObject(get(DOC_JOBS + job + "/download-url")).getString("url");
+            return markdownIn(download(url));
+        } catch (JSONException e) {
+            throw new IOException("Bad Document AI response", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Stopped while reading the photo", e);
+        }
+    }
+
+    /** The first Markdown file in a Document AI result ZIP, or "" if it has none. */
+    static String markdownIn(byte[] zip) throws IOException {
+        try (ZipInputStream in = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
+                if (!e.isDirectory() && e.getName().endsWith(".md")) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                    return out.toString("UTF-8");
+                }
+            }
+        }
+        return "";
+    }
+
     /** Sarvam 105B chat completion with OpenAI-style tools. Returns the first choice's message. */
     public JSONObject chat(JSONArray messages, JSONArray tools) throws IOException {
+        return chat(messages, tools, 256);
+    }
+
+    /** Sarvam 105B chat completion, allowing up to maxTokens in the answer. */
+    public JSONObject chat(JSONArray messages, JSONArray tools, int maxTokens) throws IOException {
         try {
             JSONObject body = new JSONObject()
                     .put("model", CHAT_MODEL)
@@ -116,7 +179,7 @@ public final class SarvamClient {
                     // null turns thinking off: the choice is simple, and thinking took ~2.7 s and
                     // sometimes used up every token before answering.
                     .put("reasoning_effort", JSONObject.NULL)
-                    .put("max_tokens", 256);
+                    .put("max_tokens", maxTokens);
             if (tools != null) {
                 body.put("tools", tools).put("tool_choice", "required");
             }
@@ -135,17 +198,39 @@ public final class SarvamClient {
     }
 
     private String post(String path, String contentType, byte[] payload) throws IOException {
+        return request("POST", path, contentType, payload);
+    }
+
+    private String get(String path) throws IOException {
+        return request("GET", path, null, null);
+    }
+
+    /** Downloads a presigned result link. It carries its own access, so the API key is not sent. */
+    private static byte[] download(String url) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setConnectTimeout(10_000);
+        conn.setReadTimeout(30_000);
+        int code = conn.getResponseCode();
+        if (code >= 400) throw new IOException("Document AI download returned HTTP " + code);
+        byte[] body = readAll(conn.getInputStream());
+        conn.disconnect();
+        return body;
+    }
+
+    private String request(String method, String path, String contentType, byte[] payload) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(BASE + path).openConnection();
         conn.setConnectTimeout(10_000);
         conn.setReadTimeout(45_000);
-        conn.setRequestMethod("POST");
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", contentType);
-        // Speech/text endpoints use api-subscription-key; chat documents Bearer auth too.
+        conn.setRequestMethod(method);
         conn.setRequestProperty("api-subscription-key", apiKey);
-        conn.setRequestProperty("Authorization", "Bearer " + apiKey);
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(payload);
+        // Chat documents Bearer auth too. Document AI refuses a request that carries both.
+        if (path.startsWith("/v1/")) conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+        if (payload != null) {
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", contentType);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+            }
         }
         int code = conn.getResponseCode();
         InputStream in = code < 400 ? conn.getInputStream() : conn.getErrorStream();

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ApnaCall</string>
+    <string name="read_aloud">Read aloud with ApnaCall</string>
 </resources>

@@ -37,21 +37,33 @@ The track is *Call Family More*, so ApnaCall also helps parents pick up the phon
 
 In a live test of 12 spoken requests in Hindi and Hinglish, Sarvam 105B chose the right action in 11, in about 0.4 s each. The one miss ("tell him to call me") becomes a call that still waits for the elder's yes.
 
+### Reading paper aloud
+
+Families send photos too: a prescription, an electricity bill, a school notice. Many parents cannot read the small print, or it is in English. ApnaCall reads it to them:
+
+- **📷 Read a document:** take a photo with the camera, or **🖼 choose a photo** already on the phone, or **share** a photo from WhatsApp to ApnaCall.
+- **Sarvam Document AI** (Sarvam Vision) reads the writing, printed or handwritten, in English or any Indian language.
+- **Sarvam 105B** explains it in at most 5 short sentences in the parent's language: what kind of paper it is, and what it says. It keeps medicine names, doses, amounts and dates exactly as written and adds no advice of its own. **Bulbul** speaks it.
+
+On a test prescription, Document AI returned the text in about 1 second, and Sarvam 105B explained it in Hindi in 0.6 s: "यह सिटी क्लिनिक का पर्चा है… टैब मेटफॉर्मिन 500 mg की 1 गोली सुबह और रात के खाने के बाद…"
+
 ## Sarvam products used
 
 | Product | Used for | Code |
 |---|---|---|
 | **Saaras** (`saaras:v4`) | Understanding what the elder says, in any Indian language | [`SarvamClient.transcribe`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 | **Bulbul** (`bulbul:v3`) | Reading messages and confirmations aloud, a little slower than normal | [`SarvamClient.speak`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
-| **Sarvam 105B** (`sarvam-105b`) | Turning speech into one safe action (reply, read again or call someone), using tool calling | [`Assistant`](app/src/main/java/dev/daksh/apnacall/Assistant.java) |
+| **Sarvam 105B** (`sarvam-105b`) | Turning speech into one safe action (reply, read again or call someone), using tool calling; explaining a photographed paper in a few simple sentences | [`Assistant`](app/src/main/java/dev/daksh/apnacall/Assistant.java) |
 | **Sarvam Translate** (`sarvam-translate:v1`) | Translating English and Hinglish (Hindi typed in English letters) family messages into plain Hindi | [`SarvamClient.translate`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
 | **Mayura** (`mayura:v1`) | Translating messages in other Indian scripts, with automatic language detection | [`SarvamClient.translate`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java) |
+| **Document AI** (`sarvam-vision-v1`, Parse) | Reading the writing in a photo of a prescription, bill or letter | [`SarvamClient.readDocument`](app/src/main/java/dev/daksh/apnacall/SarvamClient.java), [`Reader`](app/src/main/java/dev/daksh/apnacall/Reader.java) |
 
 ## Safety by design
 
 - **Family only.** ApnaCall ignores every notification except one-to-one WhatsApp chats from names on the family list. Group chats and strangers are never read or stored.
 - **Nothing is sent without a yes.** Every reply is read back aloud and shown on screen, and only goes out when the elder taps "हाँ, भेजो". A call asked for by voice also waits for "हाँ, कॉल करो".
 - **Calls only go to family.** The person to call must be on the family list; the model cannot pick anyone else. Contacts are read on the phone only, to find the number.
+- **Papers are read, not judged.** For a prescription or bill, the explanation keeps the exact medicines, doses and amounts and adds no medical or money advice. The photo is kept only in the app's private cache.
 - **No server, no storage.** Messages stay in memory on the phone. The app talks only to Sarvam's API, using the family's own API key.
 - **Uses WhatsApp's own Reply button**, the same one in the notification. No accessibility hacks and no WhatsApp automation.
 
@@ -88,6 +100,7 @@ This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints
 - [x] Day 1: family notification reader, Sarvam client (Saaras, Bulbul, Sarvam 105B, Mayura), voice loop with spoken confirmation, unit tests
 - [x] Live API check: all calls work; measured on 25 Dec 2026: Saaras 443 ms, Sarvam 105B 645 ms, Bulbul 1229 ms, Sarvam Translate 731 ms. Speak-to-confirmation takes about 2.3 s
 - [x] 10 Indian languages: Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu (plus English), chosen from a list in setup. Saaras hears them, Bulbul speaks them, and the app's own phrases were translated with Sarvam Translate (`scripts/gen_phrases.py`)
+- [x] Day 3: a new, warmer screen (big type, one big talk button, coloured family rows, setup folded away) and reading paper aloud with Document AI
 - [ ] Tested end to end with a real parent
 - [ ] Video-call handoff ("call my son")
 - [ ] Demo video
@@ -96,7 +109,9 @@ This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints
 
 ```
 app/src/main/java/dev/daksh/apnacall/
-  SarvamClient.java   Saaras, Bulbul, Sarvam 105B, Sarvam Translate and Mayura over plain HTTP
+  SarvamClient.java   Saaras, Bulbul, Sarvam 105B, Sarvam Translate, Mayura and Document AI over plain HTTP
+  Reader.java         Sarvam 105B prompt that explains a photographed paper
+  Photo.java, PhotoProvider.java  camera, gallery and shared photos, shrunk and turned upright
   Phrases.java        What the app says, by language
   PhraseTable.java    Generated phrases for 9 more Indian languages
   Assistant.java      Sarvam 105B prompt + tools, turns speech into a decision

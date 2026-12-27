@@ -179,4 +179,65 @@ public class LogicTest {
         assertTrue(Phrases.calling("bn-IN", "Ravi").startsWith("Ravi: "));
         assertEquals("📞 Call Ravi", Phrases.callButton("en-IN", "Ravi"));
     }
+
+    @Test
+    public void paperTextLosesMarkdownButKeepsWhatIsWritten() {
+        String md = "## City Clinic - Prescription\n\nPatient: Mr. Sharma Age: 68\n\n"
+                + "- **Tab Metformin 500 mg** after dinner\n| Item | Rs |\n|---|---|\n| Fee | 300 |\n<!-- page 1 -->";
+        String plain = Reader.plain(md);
+        assertFalse(plain.contains("#"));
+        assertFalse(plain.contains("**"));
+        assertFalse(plain.contains("|"));
+        assertFalse(plain.contains("page 1"));
+        assertTrue(plain.contains("City Clinic - Prescription"));
+        assertTrue(plain.contains("Tab Metformin 500 mg after dinner"));
+        assertTrue(plain.contains("Fee 300"));
+    }
+
+    @Test
+    public void aPhotoWithoutWritingIsNotExplained() throws Exception {
+        assertFalse(Reader.hasWriting(Reader.plain("")));
+        assertFalse(Reader.hasWriting(Reader.plain("## \n| | |\n12 3")));
+        assertTrue(Reader.hasWriting("बिजली बिल"));
+        assertNull(new Reader(null).explain("  \n", "hi-IN"));  // never calls the model
+    }
+
+    @Test
+    public void paperIsExplainedInTheEldersLanguage() throws Exception {
+        assertEquals("Tamil", Reader.languageName("ta-IN"));
+        assertEquals("Odia", Reader.languageName("od-IN"));
+        JSONArray m = Reader.messages("x".repeat(Reader.MAX_CHARS + 500), "mr-IN");
+        assertTrue(m.getJSONObject(0).getString("content").contains("simple spoken Marathi"));
+        assertTrue(m.getJSONObject(0).getString("content").contains("Do not add advice"));
+        assertTrue(m.getJSONObject(1).getString("content").length() < Reader.MAX_CHARS + 50);
+    }
+
+    @Test
+    public void documentResultZipGivesItsMarkdown() throws Exception {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bytes)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("manifest.json"));
+            zip.write("{}".getBytes(StandardCharsets.UTF_8));
+            zip.putNextEntry(new java.util.zip.ZipEntry("photo.jpg/photo.md"));
+            zip.write("## बिल\nRs 450".getBytes(StandardCharsets.UTF_8));
+        }
+        assertEquals("## बिल\nRs 450", SarvamClient.markdownIn(bytes.toByteArray()));
+        assertEquals("", SarvamClient.markdownIn(new java.io.ByteArrayOutputStream().toByteArray()));
+    }
+
+    @Test
+    public void bigPhotosAreShrunkButStaySharp() {
+        assertEquals(1, Photo.sampleSize(1600, 1200));
+        assertEquals(2, Photo.sampleSize(4000, 3000));
+        assertEquals(4, Photo.sampleSize(8160, 6120));  // 50 MP on the S24 Ultra
+    }
+
+    @Test
+    public void photoPhrasesExistInEveryLanguage() {
+        for (String l : Phrases.LANGUAGES) {
+            assertFalse(Phrases.readPaper(l).isBlank());
+            assertFalse(Phrases.noWriting(l).isBlank());
+            assertFalse(Phrases.callFamily(l).isBlank());
+        }
+    }
 }
