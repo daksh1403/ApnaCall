@@ -9,8 +9,10 @@ import java.util.Map;
 
 /**
  * Reads a photo of paper to the elder: a prescription, a bill, a school notice, a letter.
- * Document AI turns the photo into text, and Sarvam 105B explains that text in a few short
- * sentences in the elder's language, keeping names, medicines, doses, amounts and dates exactly.
+ * Document AI turns the photo into text. Sarvam 105B only pulls the facts out of that text as
+ * JSON, and checks that each medicine name is a real medicine. {@link Paper} then builds the
+ * sentences in code, so nothing is said that is not on the paper, and Sarvam Translate turns
+ * them into the elder's language.
  */
 public final class Reader {
 
@@ -37,29 +39,60 @@ public final class Reader {
     public String explain(String markdown, String lang) throws IOException {
         String text = plain(markdown);
         if (!hasWriting(text)) return null;
-        JSONObject reply = sarvam.chat(messages(text, lang), null, 500);
-        String said = plain(reply.optString("content", ""));
-        return said.isEmpty() ? null : said;
+        JSONObject reply = sarvam.chat(messages(text), null, 800);
+        Paper paper = Paper.parse(reply.optString("content", ""), text);
+        if (paper != null) {
+            for (Paper.Medicine m : paper.medicines) {
+                if (m.real) m.real = isMedicine(m.spoken());
+            }
+        }
+        String english = paper == null ? UNREADABLE : paper.speech();
+        return Phrases.code(lang).equals("en") ? english : sarvam.translate(english, lang);
     }
+
+    /**
+     * Asked one name at a time, Sarvam 105B is far better at telling a real medicine from misread
+     * handwriting than inside the long JSON answer. Anything but a clear yes counts as misread.
+     */
+    boolean isMedicine(String name) throws IOException {
+        JSONObject reply = sarvam.chat(checkMessages(name), null, 5);
+        return reply.optString("content", "").trim().toLowerCase(java.util.Locale.ROOT).startsWith("yes");
+    }
+
+    static JSONArray checkMessages(String name) {
+        try {
+            return new JSONArray()
+                    .put(new JSONObject().put("role", "system").put("content",
+                            "You check medicine names read by OCR from handwritten prescriptions. Answer with one word: "
+                            + "yes if the text is the name of a real medicine or medicine brand sold somewhere in the world "
+                            + "(small spelling slips are fine), no if it is not a real medicine, a misread word, or you are not sure."))
+                    .put(new JSONObject().put("role", "user").put("content", "Text: " + name));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static final String UNREADABLE = "I could not read this paper clearly. Please take the photo again in good light.";
 
     static String languageName(String lang) {
         return LANGUAGE.getOrDefault(Phrases.code(lang), "Hindi");
     }
 
-    static JSONArray messages(String text, String lang) {
-        String language = languageName(lang);
+    static JSONArray messages(String text) {
         String system = String.join("\n",
-                "You are ApnaCall. An elderly Indian parent has photographed a paper and wants to hear what it says.",
-                "Explain it in simple spoken " + language + ", in at most 5 short sentences.",
-                "Start by saying what kind of paper it is, for example a prescription, a bill, a notice or a letter.",
-                "Say only what is written. Keep names, medicine names, doses, amounts, phone numbers and dates exactly as written.",
-                "Do not add advice, warnings or guesses of your own.",
-                "Write plain sentences for speaking aloud: no lists, no headings, no markdown, no emoji.");
+                "You read text that was taken from a photo of a paper. Handwriting in it is often misread.",
+                "Return only JSON, no other text, in this shape:",
+                "{\"kind\": \"prescription|bill|notice|letter|other\", \"from\": \"the clinic, shop, school or sender, or empty\", \"date\": \"as written, or empty\",",
+                " \"medicines\": [{\"as_written\": \"the medicine name exactly as in the text\", \"is_real_medicine\": true, \"dose\": \"as written, or empty\", \"how_often\": \"as written, or empty\", \"how_long\": \"as written, or empty\"}],",
+                " \"summary\": [\"for a paper that is not a prescription: up to 3 short plain English sentences with only what is written, such as amounts, due dates and names\"]}",
+                "is_real_medicine is true only if as_written is the name of a real medicine, or a close spelling of one. Misread handwriting that is not a medicine name is false.",
+                "Copy dose, how_often and how_long only from the text. Leave a field empty when it is not written. Never fill a field from what is usual.",
+                "Leave out patient ID numbers, serial numbers, signatures and printed form labels. Do not add advice or guesses of your own.");
         String doc = text.length() > MAX_CHARS ? text.substring(0, MAX_CHARS) : text;
         try {
             return new JSONArray()
                     .put(new JSONObject().put("role", "system").put("content", system))
-                    .put(new JSONObject().put("role", "user").put("content", "The paper says:\n" + doc));
+                    .put(new JSONObject().put("role", "user").put("content", "Text from the photo:\n" + doc));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

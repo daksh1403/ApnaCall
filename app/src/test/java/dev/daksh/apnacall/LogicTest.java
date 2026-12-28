@@ -203,13 +203,100 @@ public class LogicTest {
     }
 
     @Test
-    public void paperIsExplainedInTheEldersLanguage() throws Exception {
+    public void paperIsReadAsFactsNotFreeText() throws Exception {
         assertEquals("Tamil", Reader.languageName("ta-IN"));
         assertEquals("Odia", Reader.languageName("od-IN"));
-        JSONArray m = Reader.messages("x".repeat(Reader.MAX_CHARS + 500), "mr-IN");
-        assertTrue(m.getJSONObject(0).getString("content").contains("simple spoken Marathi"));
-        assertTrue(m.getJSONObject(0).getString("content").contains("Do not add advice"));
+        JSONArray m = Reader.messages("x".repeat(Reader.MAX_CHARS + 500));
+        String system = m.getJSONObject(0).getString("content");
+        assertTrue(system.contains("Return only JSON"));
+        assertTrue(system.contains("is_real_medicine"));
+        assertTrue(system.contains("Never fill a field from what is usual"));
         assertTrue(m.getJSONObject(1).getString("content").length() < Reader.MAX_CHARS + 50);
+    }
+
+    @Test
+    public void prescriptionShortFormsAreSaidInPlainWords() {
+        assertEquals("once a day", Paper.howOften("i OD x 10 /7"));
+        assertEquals("twice a day", Paper.howOften("1 tab BD"));
+        assertEquals("three times a day", Paper.howOften("TDS"));
+        assertEquals("in the morning and night", Paper.howOften("1-0-1"));
+        assertEquals("after breakfast", Paper.howOften("after breakfast"));
+        assertNull(Paper.howOften("unito"));
+        assertEquals("10 days", Paper.howLong("x 10 /7"));
+        assertEquals("3 months", Paper.howLong("Qty x 3 /12"));
+        assertEquals("2 weeks", Paper.howLong("2 weeks"));
+        assertNull(Paper.howLong("1 ca/r."));
+    }
+
+    @Test
+    public void onlyWhatIsWrittenIsSaid() {
+        Paper p = Paper.parse("```json\n{\"kind\":\"prescription\",\"from\":\"City Clinic\",\"date\":\"\","
+                + "\"medicines\":[{\"as_written\":\"Calcium Sandoz\",\"is_real_medicine\":true,\"dose\":\"\",\"how_often\":\"i OD\",\"how_long\":\"x 10/7\"},"
+                + "{\"as_written\":\"Clotrimazole\",\"is_real_medicine\":true,\"dose\":\"500mg\",\"how_often\":\"\",\"how_long\":\"\"}],\"summary\":[]}\n```");
+        assertNotNull(p);
+        String said = p.speech();
+        assertTrue(said, said.startsWith("This is a prescription from City Clinic."));
+        assertTrue(said, said.contains("The first medicine is Calcium Sandoz. Take it once a day, for 10 days."));
+        // Nothing is said about how often or how long when the paper does not say it.
+        assertTrue(said, said.endsWith("The second medicine is Clotrimazole, 500mg."));
+    }
+
+    @Test
+    public void aMisreadMedicineIsNeverSaid() {
+        Paper p = Paper.parse("{\"kind\":\"prescription\",\"medicines\":[{\"as_written\":\"do Lefzat\",\"is_real_medicine\":false,"
+                + "\"dose\":\"2 uds\",\"how_often\":\"\",\"how_long\":\"\"},"
+                + "{\"as_written\":\"Clotrimazole\",\"is_real_medicine\":true,\"dose\":\"500mg\",\"how_often\":\"unito\",\"how_long\":\"\"}]}");
+        String said = p.speech();
+        assertFalse(said, said.contains("Lefzat"));
+        assertFalse(said, said.contains("unito"));
+        assertTrue(said, said.contains("The first medicine is Clotrimazole, 500mg. How to take it is hard to read. Some other medicine names are hard to read."));
+        assertTrue(said, said.contains("How to take it is hard to read."));
+        assertTrue(said, said.endsWith("Please check it with the doctor or the chemist."));
+    }
+
+    @Test
+    public void factsMustBeOnThePaper() {
+        String source = "F.C.T. HEALTH SERVICES, ABUJA\nPatient's No. 13 We 06\nTabs Calcium sandoz i OD x 10 /7\nTOTAL 400";
+        Paper p = Paper.parse("{\"kind\":\"prescription\",\"from\":\"F.C.T. Health Services, Abuja\",\"date\":\"13 Dec 06\","
+                + "\"medicines\":[{\"as_written\":\"Tabs Calcium sandoz\",\"is_real_medicine\":true,\"dose\":\"OD\",\"how_often\":\"x 10 /7\",\"how_long\":\"\"},"
+                + "{\"as_written\":\"Paracetamol\",\"is_real_medicine\":true,\"dose\":\"\",\"how_often\":\"BD\",\"how_long\":\"\"}]}", source);
+        String said = p.speech();
+        // The date was made up from the patient number, so it is left out.
+        assertTrue(said, said.startsWith("This is a prescription from F.C.T. Health Services, Abuja."));
+        // The fields were mixed up by the model, but the instructions are still read right.
+        assertTrue(said, said.contains("The first medicine is Calcium sandoz. Take it once a day, for 10 days."));
+        // A medicine that is not on the paper is never named.
+        assertTrue(said, said.contains("Some other medicine names are hard to read."));
+        assertFalse(said, said.contains("Paracetamol"));
+    }
+
+    @Test
+    public void aMedicineWithNothingElseWrittenIsNotCalledUnclear() {
+        Paper p = Paper.parse("{\"kind\":\"prescription\",\"medicines\":[{\"as_written\":\"Tab Metformin 500 mg\",\"is_real_medicine\":true,"
+                + "\"dose\":\"500 mg\",\"how_often\":\"\",\"how_long\":\"\"}]}", "City Clinic\nTab Metformin 500 mg");
+        assertEquals("This is a prescription. The first medicine is Metformin 500 mg.", p.speech());
+    }
+
+    @Test
+    public void instructionsAreCutFromTheMedicineName() {
+        Paper p = Paper.parse("{\"kind\":\"prescription\",\"medicines\":[{\"as_written\":\"Tabs Calcium sandoz i OD x 10 /7\",\"is_real_medicine\":true},"
+                + "{\"as_written\":\"Calcuim + Vit D 800 IU Qty x 3 /12\",\"is_real_medicine\":true}]}");
+        assertEquals("Calcium sandoz", p.medicines.get(0).spoken());
+        assertEquals("Calcuim + Vit D 800 IU", p.medicines.get(1).spoken());
+        assertEquals("This is a prescription. The first medicine is Calcium sandoz. Take it once a day, for 10 days. "
+                + "The second medicine is Calcuim + Vit D 800 IU. Take it for 3 months.", p.speech());
+    }
+
+    @Test
+    public void otherPapersUseTheirWrittenSummary() {
+        Paper p = Paper.parse("{\"kind\":\"bill\",\"from\":\"TNEB\",\"date\":\"12 Jan 2027\",\"medicines\":[],"
+                + "\"summary\":[\"The amount is Rs 1,240.\",\"Pay by 20 Jan 2027.\",\"a\",\"b\"]}");
+        assertEquals("This is a bill from TNEB, dated 12 Jan 2027. The amount is Rs 1,240. Pay by 20 Jan 2027. a", p.speech());
+        assertNull(Paper.parse("Sorry, I cannot read this."));
+        assertTrue(Paper.looksLikeDate("30/1/19"));
+        assertTrue(Paper.looksLikeDate("12 Jan 2027"));
+        assertFalse(Paper.looksLikeDate("27 M A"));
+        assertFalse(Paper.looksLikeDate("13 We 06"));
     }
 
     @Test
