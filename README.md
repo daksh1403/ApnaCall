@@ -87,7 +87,7 @@ You need an Android phone (Android 11+) with WhatsApp or WhatsApp Business, and 
    - language code (default `hi-IN`).
    Tap **Save**, then **Turn on notification access** and allow ApnaCall.
 4. Tap **Test voice**. You should hear Bulbul say hello.
-5. Send a WhatsApp message from a family member's phone. ApnaCall reads it aloud. Tap **🎤 बोलिए**, say your reply, tap again, and confirm.
+5. Send a WhatsApp message from a family member's phone. ApnaCall reads it aloud. Tap **बोलिए** (the big mic button), say your reply, tap again, and confirm. Tap the message card to hear it again.
 
 ### Check the Sarvam APIs from a terminal
 
@@ -103,6 +103,7 @@ This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints
 - [x] Live API check: all calls work; measured on 25 Dec 2026: Saaras 443 ms, Sarvam 105B 645 ms, Bulbul 1229 ms, Sarvam Translate 731 ms. Speak-to-confirmation takes about 2.3 s
 - [x] 10 Indian languages: Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu (plus English), chosen from a list in setup. Saaras hears them, Bulbul speaks them, and the app's own phrases were translated with Sarvam Translate (`scripts/gen_phrases.py`)
 - [x] Day 3: a new, calmer screen (big type, drawn icons instead of emoji, one big talk button that turns red while listening, Yes and No side by side, a row per family member, setup folded away) and reading paper aloud with Document AI. On the phone: Document AI 1.5 s, Sarvam 105B explanation 0.4 s
+- [x] Day 4: tap the message card to hear it again. ApnaCall keeps the last thing it read out (a message or a paper) and replays it at once, with no new Sarvam request
 - [ ] Tested end to end with a real parent
 - [ ] Video-call handoff ("call my son")
 - [ ] Demo video

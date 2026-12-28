@@ -56,6 +56,8 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     private volatile String pendingCall;
     /** A call to start once the contacts permission is granted. */
     private volatile String callAfterPermission;
+    /** What was last read out (a message or a paper), kept so "say it again" is instant and free. */
+    private volatile byte[] lastWords;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -97,6 +99,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
             long t1 = System.currentTimeMillis();
             byte[] wav = sarvam.speak(intro + " " + text, lang);
             log("Bulbul speak: " + (System.currentTimeMillis() - t1) + " ms");
+            lastWords = wav;
             status(Phrases.speaking(lang));
             speaker.playAndWait(wav);
             status(Phrases.tapToTalk(lang));
@@ -340,8 +343,35 @@ public class MainActivity extends Activity implements MessageStore.Listener {
                     return;
                 }
                 runOnUiThread(() -> showPaper(said));
-                say(said);
+                status(said);
+                byte[] wav = sarvam.speak(said, lang);
+                lastWords = wav;
+                speaker.playAndWait(wav);
                 status(Phrases.tapToTalk(lang));
+            } catch (Exception e) {
+                fail(e);
+            }
+        });
+    }
+
+    // ---- Say it again: a tap on the card repeats what was last read out ----
+
+    private void onReplay() {
+        if (recorder.isRecording()) return;
+        speaker.stop();
+        byte[] words = lastWords;
+        FamilyMessage latest = MessageStore.latest();
+        String lang = Settings.language(this);
+        work.execute(() -> {
+            try {
+                if (words != null) {
+                    log("Saying it again (no new request)");
+                    status(Phrases.speaking(lang));
+                    speaker.playAndWait(words);
+                    status(Phrases.tapToTalk(lang));
+                } else if (latest != null) {
+                    readAloud(latest);
+                }
             } catch (Exception e) {
                 fail(e);
             }
@@ -508,7 +538,10 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         labelView = text(Phrases.latest(lang), 16, PRIMARY);
         labelView.setTypeface(Typeface.DEFAULT_BOLD);
         labelView.setPadding(dp(8), 0, 0, 0);
-        labelRow.addView(labelView);
+        labelRow.addView(labelView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView replay = icon(R.drawable.ic_replay, MUTED, 22);
+        replay.setContentDescription("Say it again");
+        labelRow.addView(replay, new LinearLayout.LayoutParams(dp(22), dp(22)));
         senderView = text("", 22, INK);
         senderView.setTypeface(Typeface.DEFAULT_BOLD);
         messageView = text("", 24, INK);
@@ -516,6 +549,8 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         card.addView(labelRow);
         card.addView(senderView, spaced(0, 10, 0, 2));
         card.addView(messageView, spaced(0, 6, 0, 0));
+        card.setOnClickListener(v -> onReplay());
+        card.setForeground(new RippleDrawable(ColorStateList.valueOf(0x14000000), null, round(Color.WHITE, 28, 0)));
         root.addView(card, spaced(0, 0, 0, 18));
 
         // The one big button.
