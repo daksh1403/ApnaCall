@@ -54,6 +54,8 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     private volatile String pendingReply;
     private volatile FamilyMessage pendingFor;
     private volatile String pendingCall;
+    private volatile String pendingShare;
+    private volatile String paperSaid;
     /** A call to start once the contacts permission is granted. */
     private volatile String callAfterPermission;
     /** What was last read out (a message or a paper), kept so "say it again" is instant and free. */
@@ -86,6 +88,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
     }
 
     private void readAloud(FamilyMessage m) {
+        if (pendingShare != null) clearPending();  // a new message replaces the offer to send a paper
         try {
             SarvamClient sarvam = client();
             String lang = Settings.language(this);
@@ -201,9 +204,15 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         String text = pendingReply;
         FamilyMessage target = pendingFor;
         String call = pendingCall;
+        String share = pendingShare;
+        String said = paperSaid;
         clearPending();
         if (call != null) {
             startCall(call);
+            return;
+        }
+        if (share != null) {
+            sharePaper(share, said);
             return;
         }
         if (text == null || target == null || !target.canReply()) return;
@@ -330,6 +339,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         work.execute(() -> {
             try {
                 byte[] jpeg = Photo.jpeg(this, uri);
+                java.nio.file.Files.write(PhotoProvider.file(this).toPath(), jpeg);  // kept to send to family
                 SarvamClient sarvam = client();
                 long t0 = System.currentTimeMillis();
                 String markdown = sarvam.readDocument(jpeg);
@@ -347,10 +357,45 @@ public class MainActivity extends Activity implements MessageStore.Listener {
                 byte[] wav = sarvam.speak(said, lang);
                 lastWords = wav;
                 speaker.playAndWait(wav);
-                status(Phrases.tapToTalk(lang));
+                offerShare(said, lang);
             } catch (Exception e) {
                 fail(e);
             }
+        });
+    }
+
+    /** After a paper is read, offers to send its photo to a family member. Nothing goes without a yes. */
+    private void offerShare(String said, String lang) {
+        String name = Share.to(new Family(Settings.familyNames(this)), MessageStore.latest());
+        if (name == null || pendingReply != null || pendingCall != null) {
+            status(Phrases.tapToTalk(lang));
+            return;
+        }
+        pendingShare = name;
+        paperSaid = said;
+        runOnUiThread(() -> showConfirm(true));
+        say(Phrases.askShare(lang, name));
+    }
+
+    /** Opens the family member's WhatsApp chat with the photo and what was read out; they tap send. */
+    private void sharePaper(String name, String said) {
+        String lang = Settings.language(this);
+        speaker.stop();
+        work.execute(() -> {
+            Intent send = Share.paper(this, name, said);
+            if (send == null) {
+                say(Phrases.cannotReply(lang));
+                return;
+            }
+            say(Phrases.sharing(lang, name));
+            runOnUiThread(() -> {
+                try {
+                    startActivity(send);
+                    log("Opened WhatsApp to send the paper to " + name);
+                } catch (android.content.ActivityNotFoundException e) {
+                    fail(e);
+                }
+            });
         });
     }
 
@@ -384,6 +429,7 @@ public class MainActivity extends Activity implements MessageStore.Listener {
         pendingReply = null;
         pendingFor = null;
         pendingCall = null;
+        pendingShare = null;
         runOnUiThread(() -> showConfirm(false));
     }
 

@@ -59,6 +59,32 @@ public final class Caller {
         return null;
     }
 
+    /** The contact's phone number as saved, or null if the contact is not in the phone. */
+    static String number(Context c, String name) {
+        String key = Family.normalize(name);
+        try (Cursor row = c.getContentResolver().query(Phone.CONTENT_URI,
+                new String[]{Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, null)) {
+            while (row != null && row.moveToNext()) {
+                if (key.equals(Family.normalize(row.getString(0)))) return row.getString(1);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A saved number in the form WhatsApp uses for a chat: country code and digits only.
+     * "+91 98765 43210", "098765 43210" and "9876543210" all become "919876543210".
+     */
+    static String whatsappId(String saved) {
+        if (saved == null) return null;
+        String digits = saved.replaceAll("\\D", "");
+        if (saved.trim().startsWith("+")) return digits.length() >= 8 ? digits : null;
+        if (digits.startsWith("00")) digits = digits.substring(2);
+        else if (digits.length() == 11 && digits.startsWith("0")) digits = "91" + digits.substring(1);
+        else if (digits.length() == 10) digits = "91" + digits;
+        return digits.length() >= 11 ? digits : null;
+    }
+
     /** The family name the elder meant: the model's choice if it is on the list, else the latest sender. */
     static String resolve(String chosen, String latestSender, Family family) {
         if (chosen != null && family.contains(chosen)) return family.canonical(chosen);

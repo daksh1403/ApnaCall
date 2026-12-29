@@ -43,6 +43,8 @@ KEYS = [
     ("LATEST", "Latest message"),
     ("CALL_FAMILY", "Family members"),
     ("PAPER", "Photo of a paper"),
+    ("ASK_SHARE", "Shall I send this photo to them on WhatsApp? Tap the green button."),
+    ("SHARING", "WhatsApp is opening. Tap the green send button there."),
 ]
 
 BUTTONS = {"TALK", "STOP", "SEND_BUTTON", "CANCEL_BUTTON", "CALL_BUTTON", "CALL_YES",

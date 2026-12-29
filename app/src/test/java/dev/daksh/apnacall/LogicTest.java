@@ -327,4 +327,32 @@ public class LogicTest {
             assertFalse(Phrases.callFamily(l).isBlank());
         }
     }
+
+    @Test
+    public void aPaperGoesToTheLatestFamilySenderElseTheFirstName() {
+        Family f = new Family("Mom 👩, Rahul");
+        assertEquals("Rahul", Share.to(f, new FamilyMessage("rahul", "hi", "com.whatsapp", 0, null, null)));
+        assertEquals("Mom 👩", Share.to(f, new FamilyMessage("Unknown", "hi", "com.whatsapp", 0, null, null)));
+        assertEquals("Mom 👩", Share.to(f, null));
+        assertNull(Share.to(new Family(""), null));
+    }
+
+    @Test
+    public void savedNumbersBecomeWhatsAppIds() {
+        assertEquals("919876543210", Caller.whatsappId("+91 98765 43210"));
+        assertEquals("919876543210", Caller.whatsappId("098765-43210"));
+        assertEquals("919876543210", Caller.whatsappId("9876543210"));
+        assertEquals("14155550100", Caller.whatsappId("+1 (415) 555-0100"));
+        assertEquals("14155550100", Caller.whatsappId("0014155550100"));
+        assertNull(Caller.whatsappId("12345"));
+        assertNull(Caller.whatsappId(null));
+    }
+
+    @Test
+    public void theShareOfferIsSaidInEveryLanguage() {
+        for (String l : Phrases.LANGUAGES) {
+            assertTrue(Phrases.askShare(l, "Mom 👩").contains("Mom") && !Phrases.askShare(l, "Mom 👩").contains("👩"));
+            assertTrue(Phrases.sharing(l, "Mom").contains("Mom"));
+        }
+    }
 }

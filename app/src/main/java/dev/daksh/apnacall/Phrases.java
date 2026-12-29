@@ -135,4 +135,19 @@ public final class Phrases {
         String t = table(l, Key.SENT);
         return t != null ? sender + ": " + t : "Sent to " + sender + ".";
     }
+
+    /** After a paper is read: offer to send its photo to a family member, e.g. "Mom को यह फ़ोटो WhatsApp पर भेजूँ?" */
+    public static String askShare(String l, String name) {
+        name = spokenName(name);
+        if (hindi(l)) return name + " को यह फ़ोटो WhatsApp पर भेजूँ? हरा बटन दबाइए।";
+        String t = table(l, Key.ASK_SHARE);
+        return t != null ? name + ". " + t : "Send this photo to " + name + " on WhatsApp? Tap the green button.";
+    }
+
+    public static String sharing(String l, String name) {
+        name = spokenName(name);
+        if (hindi(l)) return name + " की WhatsApp चैट खुल रही है। वहाँ हरा भेजें बटन दबाइए।";
+        String t = table(l, Key.SHARING);
+        return t != null ? name + ": " + t : "Opening " + name + "'s WhatsApp chat. Tap the green send button there.";
+    }
 }

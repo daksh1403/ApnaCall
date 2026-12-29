@@ -48,6 +48,7 @@ Families send photos too: a prescription, an electricity bill, a school notice. 
 - **Sarvam 105B** pulls out only the facts, as JSON: what kind of paper it is, who it is from, and each medicine with its dose and instructions. Then it checks each medicine name on its own: is this a real medicine, or misread handwriting?
 - **ApnaCall writes the sentences in code** ([`Paper`](app/src/main/java/dev/daksh/apnacall/Paper.java)), so nothing is said that is not on the paper. Short forms are said in plain words (OD is once a day, 10/7 is 10 days, 3/12 is 3 months). A name or date that is not written on the paper word for word is left out. A medicine name that looks misread is never spoken: ApnaCall says it is hard to read and asks the parent to check with the doctor or the chemist.
 - **Sarvam Translate** turns the sentences into the parent's language, and **Bulbul** speaks them.
+- **Send it to the family:** after reading, ApnaCall asks "Mom को यह फ़ोटो WhatsApp पर भेजूँ?". On a yes it opens that person's WhatsApp chat with the photo and what was read out as the caption, so a son or daughter can check the prescription too. The parent still taps WhatsApp's own send button ([`Share`](app/src/main/java/dev/daksh/apnacall/Share.java)).
 
 **Why it works this way.** On 28 Dec 2026 we tried it on three real handwritten prescriptions from Wikimedia Commons (one in English, two in Spanish). When Sarvam 105B wrote the explanation freely, it read a misread medicine name aloud as if it were real, and once added "one capsule a day" when no such instruction was written. With facts first and sentences in code, all three came out right on repeated runs, in English, Hindi and Tamil: the English prescription became "once a day, for 10 days" and "for 3 months"; a misread name became "the medicine names are hard to read, please check with the doctor or the chemist". It takes about 1–2 s after Document AI.
 
@@ -107,6 +108,7 @@ This calls Sarvam Translate, Bulbul, Saaras and Sarvam 105B once each and prints
 - [x] Day 3: a new, calmer screen (big type, drawn icons instead of emoji, one big talk button that turns red while listening, Yes and No side by side, a row per family member, setup folded away) and reading paper aloud with Document AI. On the phone: Document AI 1.5 s, Sarvam 105B explanation 0.4 s
 - [x] Day 4: tap the message card to hear it again. ApnaCall keeps the last thing it read out (a message or a paper) and replays it at once, with no new Sarvam request
 - [x] Day 5: prescriptions read safely. Facts first, sentences in code, every medicine name checked, tested on three real handwritten prescriptions
+- [x] Send a paper to the family: after a paper is read, one yes opens the family member's WhatsApp chat with the photo and its summary
 - [ ] Tested end to end with a real parent
 - [ ] Video-call handoff ("call my son")
 - [ ] Demo video
